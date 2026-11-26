@@ -1,5 +1,15 @@
+import { toastConfig } from "@/components/AppToast";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { OnboardingProvider, useOnboarding } from "@/context/OnboardingContext";
+import {
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+  useFonts,
+} from "@expo-google-fonts/bricolage-grotesque";
+import {
+  InstrumentSans_400Regular,
+  InstrumentSans_600SemiBold,
+} from "@expo-google-fonts/instrument-sans";
 import { Slot, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
@@ -13,7 +23,13 @@ function RootGuard() {
   const segments = useSegments();
   const router = useRouter();
 
-  const appReady = !loading && ready;
+  const [fontsLoaded] = useFonts({
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+    InstrumentSans_400Regular,
+    InstrumentSans_600SemiBold,
+  });
+  const appReady = !loading && ready && fontsLoaded;
 
   useEffect(() => {
     if (!appReady) return;
@@ -47,7 +63,7 @@ export default function RootLayout() {
     <AuthProvider>
       <OnboardingProvider>
         <RootGuard />
-        <Toast />
+        <Toast config={toastConfig} />
       </OnboardingProvider>
     </AuthProvider>
   );

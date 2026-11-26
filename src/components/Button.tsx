@@ -18,6 +18,7 @@ export function Button({
 }: Props) {
   const isDisabled = disabled || loading;
   const isPrimary = variant === "primary";
+  const fg = isPrimary ? theme.colors.surface : theme.colors.text;
 
   return (
     <Pressable
@@ -26,24 +27,14 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         isPrimary ? styles.primary : styles.outline,
-        pressed && !isDisabled && { opacity: 0.85 },
-        isDisabled &&
-          (isPrimary ? styles.primaryDisabled : styles.outlineDisabled),
+        pressed && !isDisabled && { opacity: 0.8 },
+        isDisabled && { opacity: 0.4 },
       ]}
     >
       {loading ? (
-        <ActivityIndicator
-          color={isPrimary ? theme.colors.white : theme.colors.primary}
-        />
+        <ActivityIndicator color={fg} />
       ) : (
-        <Text
-          style={[
-            styles.text,
-            { color: isPrimary ? theme.colors.white : theme.colors.primary },
-          ]}
-        >
-          {title}
-        </Text>
+        <Text style={[styles.text, { color: fg }]}>{title}</Text>
       )}
     </Pressable>
   );
@@ -51,19 +42,13 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    height: 50,
+    height: 52,
     borderRadius: theme.radius.md,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: theme.spacing.lg,
   },
-  primary: { backgroundColor: theme.colors.primary },
-  primaryDisabled: { backgroundColor: theme.colors.disabled },
-  outline: {
-    borderWidth: 1.5,
-    borderColor: theme.colors.primary,
-    backgroundColor: "transparent",
-  },
-  outlineDisabled: { borderColor: theme.colors.disabled },
-  text: { fontSize: theme.font.md, fontWeight: "600" },
+  primary: { backgroundColor: theme.colors.text },
+  outline: { borderWidth: 1.5, borderColor: theme.colors.text },
+  text: { fontFamily: theme.fonts.bodyBold, fontSize: theme.font.md },
 });

@@ -3,25 +3,67 @@ import { z } from "zod";
 const email = z
   .string()
   .trim()
-  .min(1, "Email wajib diisi")
-  .email("Format email tak sah");
+  .min(1, "Email is required")
+  .email("Invalid email format");
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, "Password wajib diisi"),
+  password: z.string().min(1, "Password is required"),
 });
 
 export const registerSchema = z
   .object({
-    fullName: z.string().trim().min(2, "Nama penuh wajib diisi"),
+    fullName: z.string().trim().min(2, "Full name is required"),
     email,
-    password: z.string().min(8, "Password minimum 8 aksara"),
-    confirmPassword: z.string().min(1, "Sila sahkan password"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().min(1, "Please confirm your password"),
   })
   .refine((v) => v.password === v.confirmPassword, {
-    message: "Password tak sama",
+    message: "Passwords do not match",
     path: ["confirmPassword"],
   });
 
+export const listingSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, "Title must be at least 3 characters")
+    .max(100, "Title must be 100 characters or fewer"),
+  price: z
+    .string()
+    .trim()
+    .min(1, "Price is required")
+    .refine(
+      (v) => /^\d+(\.\d{1,2})?$/.test(v),
+      "Enter a valid price (e.g. 25 or 25.50)",
+    )
+    .refine((v) => Number(v) <= 99999999, "Price is too high"),
+  description: z
+    .string()
+    .trim()
+    .max(2000, "Description must be 2000 characters or fewer"),
+  categoryId: z.number({ message: "Select a category" }),
+  condition: z.enum(["new", "like_new", "used"]),
+  location: z.string().trim().max(100, "Location is too long"),
+});
+
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
+export type ListingFormValues = z.infer<typeof listingSchema>;
+
+export const profileSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Full name is required")
+    .max(60, "Name is too long"),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || /^(\+?60|0)1\d{8,9}$/.test(v.replace(/[\s-]/g, "")),
+      "Enter a valid Malaysian mobile number (e.g. 012-345 6789)",
+    ),
+});
+
+export type ProfileFormValues = z.infer<typeof profileSchema>;

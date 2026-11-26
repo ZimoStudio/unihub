@@ -1,22 +1,20 @@
 import { theme } from "@/constants/appTheme";
 import { useState } from "react";
 import {
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    TextInputProps,
-    View,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TextInputProps,
+  View,
 } from "react-native";
 
-type Props = TextInputProps & {
-  label: string;
-  error?: string;
-};
+type Props = TextInputProps & { label: string; error?: string; icon?: string };
 
 export function TextField({
   label,
   error,
+  icon: _icon,
   secureTextEntry,
   style,
   ...rest
@@ -28,13 +26,8 @@ export function TextField({
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
-
       <View
-        style={[
-          styles.inputRow,
-          focused && styles.inputFocused,
-          !!error && styles.inputError,
-        ]}
+        style={[styles.row, focused && styles.focused, !!error && styles.err]}
       >
         <TextInput
           {...rest}
@@ -47,30 +40,30 @@ export function TextField({
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          placeholderTextColor={theme.colors.textMuted}
+          placeholderTextColor={theme.colors.disabled}
           style={[styles.input, style]}
         />
-
         {isPassword && (
           <Pressable onPress={() => setHidden((h) => !h)} hitSlop={8}>
-            <Text style={styles.toggle}>{hidden ? "Tunjuk" : "Sembunyi"}</Text>
+            <Text style={styles.toggle}>{hidden ? "Show" : "Hide"}</Text>
           </Pressable>
         )}
       </View>
-
       {!!error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: { gap: theme.spacing.xs },
+  wrapper: { gap: 6 },
   label: {
-    fontSize: theme.font.sm,
-    fontWeight: "600",
-    color: theme.colors.text,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: theme.colors.textMuted,
   },
-  inputRow: {
+  row: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1.5,
@@ -79,21 +72,23 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     paddingHorizontal: theme.spacing.md,
   },
-  inputFocused: {
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.white,
-  },
-  inputError: { borderColor: theme.colors.danger },
+  focused: { borderColor: theme.colors.text },
+  err: { borderColor: theme.colors.danger },
   input: {
     flex: 1,
-    height: 48,
+    height: 50,
+    fontFamily: theme.fonts.body,
     fontSize: theme.font.md,
     color: theme.colors.text,
   },
   toggle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
     color: theme.colors.primary,
-    fontWeight: "600",
+  },
+  error: {
+    fontFamily: theme.fonts.body,
+    color: theme.colors.danger,
     fontSize: theme.font.sm,
   },
-  error: { color: theme.colors.danger, fontSize: theme.font.sm },
 });

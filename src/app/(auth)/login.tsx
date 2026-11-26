@@ -1,4 +1,5 @@
 import { Button } from "@/components/Button";
+import { Logo } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
@@ -24,7 +25,6 @@ export default function Login() {
   const onSubmit = async (values: LoginValues) => {
     try {
       await signIn(values.email, values.password);
-      // RootGuard akan hantar ke home secara automatik
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     }
@@ -32,20 +32,16 @@ export default function Login() {
 
   return (
     <Screen>
-      <View style={{ gap: theme.spacing.xs, marginBottom: theme.spacing.md }}>
+      <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
+        <Logo size={44} />
         <Text
           style={{
+            fontFamily: theme.fonts.heading,
             fontSize: theme.font.xl,
-            fontWeight: "700",
             color: theme.colors.text,
           }}
         >
-          Selamat kembali
-        </Text>
-        <Text
-          style={{ fontSize: theme.font.md, color: theme.colors.textMuted }}
-        >
-          Log masuk ke UniHub
+          Sign in to your campus board.
         </Text>
       </View>
 
@@ -73,7 +69,7 @@ export default function Login() {
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
             label="Password"
-            placeholder="Password kau"
+            placeholder="Your password"
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
@@ -87,18 +83,28 @@ export default function Login() {
       />
 
       <Button
-        title="Log Masuk"
+        title="Log in"
         onPress={handleSubmit(onSubmit)}
         loading={isSubmitting}
       />
 
-      <View style={{ flexDirection: "row", justifyContent: "center", gap: 4 }}>
-        <Text style={{ color: theme.colors.textMuted }}>Belum ada akaun?</Text>
+      <View style={{ flexDirection: "row", gap: 4 }}>
+        <Text
+          style={{
+            fontFamily: theme.fonts.body,
+            color: theme.colors.textMuted,
+          }}
+        >
+          Don't have an account?
+        </Text>
         <Link
           href="/register"
-          style={{ color: theme.colors.primary, fontWeight: "600" }}
+          style={{
+            fontFamily: theme.fonts.bodyBold,
+            color: theme.colors.primary,
+          }}
         >
-          Daftar
+          Sign up
         </Link>
       </View>
     </Screen>

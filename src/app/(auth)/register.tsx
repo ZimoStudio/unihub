@@ -1,4 +1,5 @@
 import { Button } from "@/components/Button";
+import { Logo } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
@@ -29,8 +30,7 @@ export default function Register() {
   const onSubmit = async (values: RegisterValues) => {
     try {
       await signUp(values.email, values.password, values.fullName);
-      toast.success("Akaun berjaya dibuat");
-      // Confirm email dimatikan, jadi terus login. RootGuard uruskan.
+      toast.success("Account created");
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     }
@@ -38,20 +38,16 @@ export default function Register() {
 
   return (
     <Screen>
-      <View style={{ gap: theme.spacing.xs, marginBottom: theme.spacing.md }}>
+      <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
+        <Logo size={36} />
         <Text
           style={{
+            fontFamily: theme.fonts.heading,
             fontSize: theme.font.xl,
-            fontWeight: "700",
             color: theme.colors.text,
           }}
         >
-          Cipta akaun
-        </Text>
-        <Text
-          style={{ fontSize: theme.font.md, color: theme.colors.textMuted }}
-        >
-          Sertai komuniti UniHub
+          Sign up and post your first item.
         </Text>
       </View>
 
@@ -60,8 +56,8 @@ export default function Register() {
         name="fullName"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
-            label="Nama penuh"
-            placeholder="Nama kau"
+            label="Full name"
+            placeholder="Your name"
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
@@ -95,7 +91,7 @@ export default function Register() {
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
             label="Password"
-            placeholder="Minimum 8 aksara"
+            placeholder="At least 8 characters"
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
@@ -111,8 +107,8 @@ export default function Register() {
         name="confirmPassword"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
-            label="Sahkan password"
-            placeholder="Taip semula password"
+            label="Confirm password"
+            placeholder="Re-enter your password"
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
@@ -125,18 +121,28 @@ export default function Register() {
       />
 
       <Button
-        title="Daftar"
+        title="Sign up"
         onPress={handleSubmit(onSubmit)}
         loading={isSubmitting}
       />
 
-      <View style={{ flexDirection: "row", justifyContent: "center", gap: 4 }}>
-        <Text style={{ color: theme.colors.textMuted }}>Dah ada akaun?</Text>
+      <View style={{ flexDirection: "row", gap: 4 }}>
+        <Text
+          style={{
+            fontFamily: theme.fonts.body,
+            color: theme.colors.textMuted,
+          }}
+        >
+          Already have an account?
+        </Text>
         <Link
           href="/login"
-          style={{ color: theme.colors.primary, fontWeight: "600" }}
+          style={{
+            fontFamily: theme.fonts.bodyBold,
+            color: theme.colors.primary,
+          }}
         >
-          Log masuk
+          Log in
         </Link>
       </View>
     </Screen>
