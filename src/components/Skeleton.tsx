@@ -4,7 +4,7 @@ import { Animated, DimensionValue, StyleProp, ViewStyle } from "react-native";
 
 type Props = {
   width?: DimensionValue;
-  height?: number;
+  height?: DimensionValue;
   radius?: number;
   style?: StyleProp<ViewStyle>;
 };

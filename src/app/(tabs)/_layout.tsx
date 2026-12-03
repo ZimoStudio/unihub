@@ -1,22 +1,46 @@
 import { theme } from "@/constants/appTheme";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ComponentProps } from "react";
+import { ColorValue, Pressable, StyleSheet, View } from "react-native";
+
+type IconName = ComponentProps<typeof Ionicons>["name"];
+
+const tabIcon =
+  (active: IconName, inactive: IconName) =>
+  ({
+    color,
+    size,
+    focused,
+  }: {
+    color: ColorValue;
+    size: number;
+    focused: boolean;
+  }) => (
+    <Ionicons
+      name={focused ? active : inactive}
+      color={String(color)}
+      size={size}
+    />
+  );
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.colors.text,
+        tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.disabled,
-        tabBarLabelStyle: { fontFamily: theme.fonts.bodyBold, fontSize: 11 },
+        tabBarLabelStyle: {
+          fontFamily: theme.fonts.bodyBold,
+          fontSize: theme.font.xs,
+        },
         tabBarStyle: {
           height: 64,
           paddingTop: 6,
           paddingBottom: 8,
           backgroundColor: theme.colors.surface,
-          borderTopWidth: 1,
+          borderTopWidth: theme.border.width,
           borderTopColor: theme.colors.border,
           elevation: 0,
         },
@@ -24,20 +48,13 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: "Home",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" color={String(color)} size={size} />
-          ),
-        }}
+        options={{ title: "Home", tabBarIcon: tabIcon("home", "home-outline") }}
       />
       <Tabs.Screen
         name="inbox"
         options={{
           title: "Inbox",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubble" color={String(color)} size={size} />
-          ),
+          tabBarIcon: tabIcon("chatbubble", "chatbubble-outline"),
         }}
       />
       <Tabs.Screen
@@ -66,9 +83,7 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person" color={String(color)} size={size} />
-          ),
+          tabBarIcon: tabIcon("person", "person-outline"),
         }}
       />
     </Tabs>
@@ -76,18 +91,15 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  sellWrap: {
-    flex: 1,
-    alignItems: "center",
-  },
+  sellWrap: { flex: 1, alignItems: "center" },
   sellBtn: {
     width: 56,
     height: 56,
-    borderRadius: 14,
+    borderRadius: theme.radius.full,
     marginTop: -22,
-    backgroundColor: theme.colors.text,
+    backgroundColor: theme.colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    ...theme.shadow.card,
+    ...theme.shadow.raised,
   },
 });

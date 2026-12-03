@@ -26,6 +26,7 @@ export type ListingDetail = {
   category: { name: string } | null;
   seller: {
     full_name: string | null;
+    avatar_url: string | null;
     is_student_verified: boolean;
     university: string | null;
   } | null;

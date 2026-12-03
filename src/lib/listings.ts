@@ -9,7 +9,7 @@ export async function fetchListings(opts?: {
   let query = supabase
     .from("listings")
     .select(
-      "id, title, price, images, condition, location, created_at, seller:profiles!listings_seller_id_fkey(full_name, is_student_verified)",
+      "id, title, price, images, condition, location, created_at, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
     )
     .eq("status", "active")
     .order("created_at", { ascending: false })

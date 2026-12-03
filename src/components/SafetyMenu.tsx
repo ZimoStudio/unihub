@@ -4,8 +4,9 @@ import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { blockUser } from "@/lib/safety";
 import { toast } from "@/lib/toast";
+import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text } from "react-native";
+import { Alert, Pressable, StyleSheet } from "react-native";
 
 type Props = {
   targetUserId: string;
@@ -59,8 +60,17 @@ export function SafetyMenu({
 
   return (
     <>
-      <Pressable onPress={openMenu} hitSlop={12}>
-        <Text style={styles.dots}>⋯</Text>
+      <Pressable
+        onPress={openMenu}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="More options"
+      >
+        <Ionicons
+          name="ellipsis-horizontal"
+          size={22}
+          color={theme.colors.text}
+        />
       </Pressable>
       <ReportModal
         visible={reportOpen}

@@ -1,6 +1,11 @@
+import { PriceDisplay } from "@/components/PriceDisplay";
+import { Skeleton } from "@/components/Skeleton";
+import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { Listing } from "@/types/listing";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const CONDITION = {
   new: "New",
@@ -23,94 +28,95 @@ export function ListingCard({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.75 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}, RM ${Number(item.price).toFixed(0)}`}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
     >
-      <View>
-        {cover ? (
-          <Image source={{ uri: cover }} style={styles.image} />
-        ) : (
-          <View
-            style={[
-              styles.image,
-              { backgroundColor: theme.colors.primarySoft },
-            ]}
+      {cover ? (
+        <Image
+          source={{ uri: cover }}
+          style={styles.image}
+          contentFit="cover"
+          transition={150}
+        />
+      ) : (
+        <View style={[styles.image, styles.noImage]}>
+          <Ionicons
+            name="image-outline"
+            size={28}
+            color={theme.colors.disabled}
           />
-        )}
-        <View style={styles.price}>
-          <Text style={styles.priceText}>
-            RM {Number(item.price).toFixed(0)}
-          </Text>
         </View>
-      </View>
+      )}
 
-      <Text style={styles.title} numberOfLines={2}>
-        {item.title}
-      </Text>
-      <Text style={styles.meta} numberOfLines={1}>
-        {meta}
-      </Text>
-
-      <View style={styles.sellerRow}>
-        <Text style={styles.seller} numberOfLines={1}>
-          {item.seller?.full_name ?? "User"}
+      <View style={styles.body}>
+        <Text style={styles.title} numberOfLines={2}>
+          {item.title}
         </Text>
-        {item.seller?.is_student_verified && (
-          <View style={styles.student}>
-            <Text style={styles.studentText}>STUDENT</Text>
-          </View>
-        )}
+        <PriceDisplay value={item.price} />
+        <Text style={styles.meta} numberOfLines={1}>
+          {meta}
+        </Text>
+        <View style={styles.sellerRow}>
+          <Text style={styles.seller} numberOfLines={1}>
+            {item.seller?.full_name ?? "User"}
+          </Text>
+          {item.seller?.is_student_verified && <StudentBadge />}
+        </View>
       </View>
     </Pressable>
   );
 }
 
+export function ListingCardSkeleton() {
+  return (
+    <View style={styles.card}>
+      <View style={styles.image}>
+        <Skeleton width="100%" height="100%" radius={0} />
+      </View>
+      <View style={styles.body}>
+        <Skeleton height={14} />
+        <Skeleton height={14} width="60%" />
+        <Skeleton height={18} width="40%" />
+        <Skeleton height={12} width="75%" />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { flex: 1, gap: 4 },
-  image: { width: "100%", aspectRatio: 4 / 5, borderRadius: theme.radius.md },
-  price: {
-    position: "absolute",
-    left: 0,
-    bottom: 10,
-    backgroundColor: theme.colors.text,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderTopRightRadius: theme.radius.sm,
-    borderBottomRightRadius: theme.radius.sm,
+  card: {
+    flex: 1,
+    overflow: "hidden",
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
   },
-  priceText: {
-    fontFamily: theme.fonts.heading,
-    fontSize: theme.font.md,
-    color: theme.colors.surface,
+  image: {
+    width: "100%",
+    aspectRatio: 1,
+    backgroundColor: theme.colors.placeholder,
   },
+  noImage: { alignItems: "center", justifyContent: "center" },
+  body: { padding: theme.spacing.md, gap: theme.spacing.xs },
   title: {
-    marginTop: 6,
+    minHeight: 36,
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 14,
+    fontSize: theme.font.sm,
     lineHeight: 18,
     color: theme.colors.text,
   },
   meta: {
     fontFamily: theme.fonts.body,
-    fontSize: 12,
+    fontSize: theme.font.xs,
     color: theme.colors.textMuted,
   },
   sellerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   seller: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.textMuted,
     flexShrink: 1,
-  },
-  student: {
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 2,
-  },
-  studentText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 9,
-    letterSpacing: 0.8,
-    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
   },
 });
