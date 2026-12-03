@@ -11,24 +11,18 @@ import { toast } from "@/lib/toast";
 import { ListingFormValues, listingSchema } from "@/lib/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 const MAX_IMAGES = 5;
 
 const CONDITIONS = [
   { value: "new" as const, label: "New" },
-  { value: "like_new" as const, label: "Like New" },
+  { value: "like_new" as const, label: "Like new" },
   { value: "used" as const, label: "Used" },
 ];
 
@@ -37,6 +31,8 @@ export default function Sell() {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
   const [images, setImages] = useState<string[]>([]); // URI tempatan
+  const [imageError, setImageError] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const {
     control,
@@ -74,8 +70,11 @@ export default function Sell() {
       quality: 1,
     });
     if (!result.canceled) {
+      setImageError(false);
       setImages((prev) =>
-        [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_IMAGES),
+        Array.from(
+          new Set([...prev, ...result.assets.map((a) => a.uri)]),
+        ).slice(0, MAX_IMAGES),
       );
     }
   };
@@ -83,21 +82,28 @@ export default function Sell() {
   const removeImage = (uri: string) =>
     setImages((prev) => prev.filter((u) => u !== uri));
 
+  // Gambar pertama ialah muka depan listing
+  const makeCover = (uri: string) =>
+    setImages((prev) => [uri, ...prev.filter((u) => u !== uri)]);
+
   const onSubmit = async (values: ListingFormValues) => {
     const userId = session?.user.id;
     if (!userId) return;
 
     if (images.length === 0) {
+      setImageError(true);
       toast.error("Add at least one photo");
       return;
     }
 
     try {
       const urls: string[] = [];
-      for (const uri of images) {
-        urls.push(await uploadListingImage(uri, userId));
+      for (let i = 0; i < images.length; i++) {
+        setProgress(`Uploading photo ${i + 1} of ${images.length}`);
+        urls.push(await uploadListingImage(images[i], userId));
       }
 
+      setProgress("Publishing your listing");
       await createListing({
         sellerId: userId,
         title: values.title,
@@ -115,6 +121,8 @@ export default function Sell() {
       router.replace("/");
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
+    } finally {
+      setProgress(null);
     }
   };
 
@@ -122,134 +130,179 @@ export default function Sell() {
     <Screen>
       <Text style={styles.heading}>Sell an item</Text>
 
-      <View style={{ gap: theme.spacing.xs }}>
-        <Text style={styles.label}>
-          Images ({images.length}/{MAX_IMAGES})
+      {/* Gambar */}
+      <View style={styles.section}>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Photos</Text>
+          <Text style={styles.counter}>
+            {images.length}/{MAX_IMAGES}
+          </Text>
+        </View>
+        <Text style={styles.hint}>
+          {images.length > 1
+            ? "Tap a photo to make it the cover."
+            : "Add up to 5 photos. The first one is the cover."}
         </Text>
+
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.imageRow}
         >
-          {images.map((uri) => (
-            <View key={uri}>
-              <Image source={{ uri }} style={styles.thumb} />
+          {images.map((uri, i) => (
+            <Pressable
+              key={uri}
+              onPress={() => makeCover(uri)}
+              accessibilityRole="button"
+              accessibilityLabel={
+                i === 0 ? "Cover photo" : "Make this photo the cover"
+              }
+            >
+              <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
+              {i === 0 && (
+                <View style={styles.coverBadge}>
+                  <Text style={styles.coverText}>Cover</Text>
+                </View>
+              )}
               <Pressable
                 onPress={() => removeImage(uri)}
                 style={styles.remove}
-                hitSlop={6}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
               >
                 <Ionicons name="close" size={14} color={theme.colors.white} />
               </Pressable>
-            </View>
+            </Pressable>
           ))}
           {images.length < MAX_IMAGES && (
-            <Pressable onPress={pickImages} style={[styles.thumb, styles.add]}>
+            <Pressable
+              onPress={pickImages}
+              style={[styles.thumb, styles.add]}
+              accessibilityRole="button"
+              accessibilityLabel="Add photos"
+            >
               <Ionicons
                 name="camera-outline"
-                size={28}
-                color={theme.colors.text}
+                size={26}
+                color={theme.colors.textMuted}
               />
+              <Text style={styles.addText}>Add photo</Text>
             </Pressable>
           )}
         </ScrollView>
+        {imageError && <Text style={styles.error}>Add at least one photo</Text>}
       </View>
 
-      <Controller
-        control={control}
-        name="title"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Title"
-            placeholder="Example: Calculus Book 8th Edition"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.title?.message}
-          />
-        )}
-      />
+      {/* Butiran */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Details</Text>
 
-      <Controller
-        control={control}
-        name="price"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Price (RM)"
-            placeholder="0.00"
-            value={value}
-            keyboardType="decimal-pad"
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.price?.message}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="title"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Title"
+              placeholder="Example: Calculus Book 8th Edition"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.title?.message}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="categoryId"
-        render={({ field: { onChange, value } }) => (
-          <ChipSelect
-            label="Category"
-            options={categories.map((c) => ({ value: c.id, label: c.name }))}
-            value={value}
-            onChange={onChange}
-            error={errors.categoryId?.message}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="price"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Price"
+              prefix="RM"
+              placeholder="0.00"
+              value={value}
+              keyboardType="decimal-pad"
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.price?.message}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="condition"
-        render={({ field: { onChange, value } }) => (
-          <ChipSelect
-            label="Condition"
-            options={CONDITIONS}
-            value={value}
-            onChange={onChange}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="categoryId"
+          render={({ field: { onChange, value } }) => (
+            <ChipSelect
+              label="Category"
+              options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              value={value}
+              onChange={onChange}
+              error={errors.categoryId?.message}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="description"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Description (optional)"
-            placeholder="Describe your item"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.description?.message}
-            multiline
-            style={{ height: 96, textAlignVertical: "top", paddingTop: 12 }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="condition"
+          render={({ field: { onChange, value } }) => (
+            <ChipSelect
+              label="Condition"
+              options={CONDITIONS}
+              value={value}
+              onChange={onChange}
+            />
+          )}
+        />
+      </View>
 
-      <Controller
-        control={control}
-        name="location"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Location (optional)"
-            placeholder="Example: Kolej Kediaman 3"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.location?.message}
-          />
-        )}
-      />
+      {/* Maklumat tambahan */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>More info</Text>
 
-      <Button
-        title="List Item"
-        onPress={handleSubmit(onSubmit)}
-        loading={isSubmitting}
-      />
+        <Controller
+          control={control}
+          name="description"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Description (optional)"
+              placeholder="Describe your item"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.description?.message}
+              multiline
+              style={{ height: 96, textAlignVertical: "top", paddingTop: 12 }}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="location"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Location (optional)"
+              placeholder="Example: Kolej Kediaman 3"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.location?.message}
+            />
+          )}
+        />
+      </View>
+
+      <View style={styles.submit}>
+        <Button
+          title="List item"
+          onPress={handleSubmit(onSubmit)}
+          loading={isSubmitting}
+        />
+        {!!progress && <Text style={styles.progress}>{progress}…</Text>}
+      </View>
     </Screen>
   );
 }
@@ -257,41 +310,86 @@ export default function Sell() {
 const styles = StyleSheet.create({
   heading: {
     fontFamily: theme.fonts.display,
-    fontSize: 34,
-    letterSpacing: -1,
+    fontSize: theme.font.xxl,
     color: theme.colors.text,
   },
-  label: {
+  section: { gap: theme.spacing.md },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+  },
+  sectionTitle: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  counter: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+  },
+  hint: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
     color: theme.colors.textMuted,
   },
   imageRow: { gap: theme.spacing.sm },
   thumb: {
-    width: 88,
-    height: 110,
+    width: 96,
+    height: 96,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.primarySoft,
+    backgroundColor: theme.colors.placeholder,
   },
   add: {
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
+    gap: theme.spacing.xs,
+    borderWidth: theme.border.width,
     borderStyle: "dashed",
-    borderColor: theme.colors.text,
-    backgroundColor: "transparent",
+    borderColor: theme.colors.disabled,
+    backgroundColor: theme.colors.surface,
+  },
+  addText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  coverBadge: {
+    position: "absolute",
+    left: theme.spacing.sm,
+    bottom: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 2,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.overlay,
+  },
+  coverText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.white,
   },
   remove: {
     position: "absolute",
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 2,
-    backgroundColor: theme.colors.text,
+    top: theme.spacing.sm,
+    right: theme.spacing.sm,
+    width: 24,
+    height: 24,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.overlay,
     alignItems: "center",
     justifyContent: "center",
+  },
+  error: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.danger,
+  },
+  submit: { gap: theme.spacing.sm },
+  progress: {
+    textAlign: "center",
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
   },
 });

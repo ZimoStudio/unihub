@@ -13,11 +13,13 @@ import {
 type Props = TextInputProps & {
   label: string;
   error?: string;
+  prefix?: string;
 };
 
 export function TextField({
   label,
   error,
+  prefix,
   secureTextEntry,
   style,
   onFocus,
@@ -37,6 +39,7 @@ export function TextField({
           !!error && { borderColor: theme.colors.danger },
         ]}
       >
+        {!!prefix && <Text style={styles.prefix}>{prefix}</Text>}
         <TextInput
           {...rest}
           secureTextEntry={hidden}
@@ -99,5 +102,10 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     fontSize: theme.font.xs,
     color: theme.colors.danger,
+  },
+  prefix: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.textMuted,
   },
 });
