@@ -36,10 +36,13 @@ function RootGuard() {
 
     const inAuth = segments[0] === "(auth)";
     const inOnboarding = segments[0] === "onboarding";
+    // Selepas kod disahkan, sesi wujud tapi user masih perlu tetapkan password baru
+    const inRecovery =
+      inAuth && (segments as string[])[1] === "forgot-password";
 
     if (session) {
       // Dah login: tak perlu tengok auth atau onboarding
-      if (inAuth || inOnboarding) router.replace("/");
+      if ((inAuth && !inRecovery) || inOnboarding) router.replace("/");
     } else if (!seen) {
       // Belum login, kali pertama: tunjuk guide
       if (!inOnboarding) router.replace("/onboarding");

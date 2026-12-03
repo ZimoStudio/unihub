@@ -82,6 +82,18 @@ export default function Login() {
         )}
       />
 
+      <Link
+        href="/forgot-password"
+        style={{
+          alignSelf: "flex-end",
+          fontFamily: theme.fonts.bodyBold,
+          fontSize: theme.font.sm,
+          color: theme.colors.primary,
+        }}
+      >
+        Forgot password?
+      </Link>
+
       <Button
         title="Log in"
         onPress={handleSubmit(onSubmit)}

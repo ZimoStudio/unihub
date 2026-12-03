@@ -1,4 +1,5 @@
 import { theme } from "@/constants/appTheme";
+import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
   Pressable,
@@ -9,43 +10,59 @@ import {
   View,
 } from "react-native";
 
-type Props = TextInputProps & { label: string; error?: string; icon?: string };
+type Props = TextInputProps & {
+  label: string;
+  error?: string;
+};
 
 export function TextField({
   label,
   error,
-  icon: _icon,
   secureTextEntry,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }: Props) {
-  const [hidden, setHidden] = useState(true);
   const [focused, setFocused] = useState(false);
-  const isPassword = !!secureTextEntry;
+  const [hidden, setHidden] = useState(!!secureTextEntry);
 
   return (
-    <View style={styles.wrapper}>
+    <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
       <View
-        style={[styles.row, focused && styles.focused, !!error && styles.err]}
+        style={[
+          styles.row,
+          focused && { borderColor: theme.colors.primary },
+          !!error && { borderColor: theme.colors.danger },
+        ]}
       >
         <TextInput
           {...rest}
-          secureTextEntry={isPassword && hidden}
+          secureTextEntry={hidden}
+          placeholderTextColor={theme.colors.disabled}
           onFocus={(e) => {
             setFocused(true);
-            rest.onFocus?.(e);
+            onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
-            rest.onBlur?.(e);
+            onBlur?.(e);
           }}
-          placeholderTextColor={theme.colors.disabled}
           style={[styles.input, style]}
         />
-        {isPassword && (
-          <Pressable onPress={() => setHidden((h) => !h)} hitSlop={8}>
-            <Text style={styles.toggle}>{hidden ? "Show" : "Hide"}</Text>
+        {secureTextEntry && (
+          <Pressable
+            onPress={() => setHidden((h) => !h)}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? "Show password" : "Hide password"}
+          >
+            <Ionicons
+              name={hidden ? "eye-outline" : "eye-off-outline"}
+              size={20}
+              color={theme.colors.textMuted}
+            />
           </Pressable>
         )}
       </View>
@@ -55,40 +72,32 @@ export function TextField({
 }
 
 const styles = StyleSheet.create({
-  wrapper: { gap: 6 },
+  wrap: { gap: theme.spacing.xs },
   label: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: theme.colors.textMuted,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.surface,
-    paddingHorizontal: theme.spacing.md,
   },
-  focused: { borderColor: theme.colors.text },
-  err: { borderColor: theme.colors.danger },
   input: {
     flex: 1,
-    height: 50,
+    minHeight: 48,
     fontFamily: theme.fonts.body,
     fontSize: theme.font.md,
     color: theme.colors.text,
   },
-  toggle: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 12,
-    color: theme.colors.primary,
-  },
   error: {
     fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
     color: theme.colors.danger,
-    fontSize: theme.font.sm,
   },
 });

@@ -1,12 +1,13 @@
+import { SafetyMenu } from "@/components/SafetyMenu";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
-    ConversationSummary,
-    fetchConversation,
-    fetchMessages,
-    markConversationRead,
-    Message,
-    sendMessage,
+  ConversationSummary,
+  fetchConversation,
+  fetchMessages,
+  markConversationRead,
+  Message,
+  sendMessage,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
@@ -14,16 +15,16 @@ import { toast } from "@/lib/toast";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -131,6 +132,16 @@ export default function Chat() {
               <Text style={styles.studentText}>STUDENT</Text>
             </View>
           )}
+          <View style={{ marginLeft: "auto" }}>
+            <SafetyMenu
+              targetUserId={
+                me === conv.buyer_id ? conv.seller_id : conv.buyer_id
+              }
+              targetName={other?.full_name}
+              listingId={conv.listing?.id}
+              onBlocked={goBack}
+            />
+          </View>
         </View>
       </View>
 

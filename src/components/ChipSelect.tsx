@@ -19,7 +19,7 @@ export function ChipSelect<T extends string | number>({
   error,
 }: Props<T>) {
   return (
-    <View style={{ gap: 6 }}>
+    <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.row}>
         {options.map((o) => {
@@ -28,6 +28,8 @@ export function ChipSelect<T extends string | number>({
             <Pressable
               key={String(o.value)}
               onPress={() => onChange(o.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               style={[styles.chip, active && styles.chipActive]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>
@@ -43,35 +45,35 @@ export function ChipSelect<T extends string | number>({
 }
 
 const styles = StyleSheet.create({
+  wrap: { gap: theme.spacing.sm },
   label: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: theme.colors.textMuted,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
   },
   row: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   chip: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: 9,
-    borderRadius: theme.radius.sm,
-    borderWidth: 1.5,
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radius.full,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
   },
   chipActive: {
-    borderColor: theme.colors.text,
-    backgroundColor: theme.colors.text,
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.primary,
   },
   chipText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.sm,
-    color: theme.colors.textMuted,
+    color: theme.colors.text,
   },
-  chipTextActive: { color: theme.colors.surface },
+  chipTextActive: { color: theme.colors.white },
   error: {
     fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
     color: theme.colors.danger,
-    fontSize: theme.font.sm,
   },
 });

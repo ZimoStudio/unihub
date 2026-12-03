@@ -194,6 +194,10 @@ export default function Profile() {
           </View>
         </View>
 
+        <Pressable onPress={() => router.push("/blocked-users")} hitSlop={8}>
+          <Text style={styles.editText}>Blocked users</Text>
+        </Pressable>
+
         {/* My Listing */}
         <Text style={styles.section}>My Listings</Text>
 

@@ -67,3 +67,24 @@ export const profileSchema = z.object({
 });
 
 export type ProfileFormValues = z.infer<typeof profileSchema>;
+
+export const forgotEmailSchema = z.object({ email });
+export const resetCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6,8}$/, "Enter the code from your email"),
+});
+export const newPasswordSchema = z
+  .object({
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export type ForgotEmailValues = z.infer<typeof forgotEmailSchema>;
+export type ResetCodeValues = z.infer<typeof resetCodeSchema>;
+export type NewPasswordValues = z.infer<typeof newPasswordSchema>;

@@ -1,4 +1,5 @@
 import { Button } from "@/components/Button";
+import { SafetyMenu } from "@/components/SafetyMenu";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { getOrCreateConversation } from "@/lib/chat";
@@ -149,6 +150,17 @@ export default function ListingDetailScreen() {
             >
               <Ionicons name="arrow-back" size={22} color={theme.colors.text} />
             </Pressable>
+
+            {!isOwner && (
+              <View style={styles.backBtn}>
+                <SafetyMenu
+                  targetUserId={item.seller_id}
+                  targetName={item.seller?.full_name}
+                  listingId={item.id}
+                  onBlocked={() => router.back()}
+                />
+              </View>
+            )}
           </SafeAreaView>
         </View>
 
@@ -278,6 +290,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "space-between",
     paddingHorizontal: theme.spacing.lg,
   },
   backBtn: {
