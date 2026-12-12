@@ -2,12 +2,12 @@ import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { theme } from "@/constants/appTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { ComponentProps, useRef, useState } from "react";
 import {
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -15,27 +15,28 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type Slide = { id: string; no: string; title: string; description: string };
+type IconName = ComponentProps<typeof Ionicons>["name"];
+type Slide = { id: string; icon: IconName; title: string; description: string };
 
 const SLIDES: Slide[] = [
   {
     id: "1",
-    no: "01",
-    title: "Buy and sell with fellow students.",
+    icon: "swap-horizontal",
+    title: "Buy and sell with fellow students",
     description:
       "Textbooks, electronics, hostel essentials. All from people on your campus.",
   },
   {
     id: "2",
-    no: "02",
-    title: "Know who you are dealing with.",
+    icon: "shield-checkmark",
+    title: "Know who you are dealing with",
     description:
-      "Verified students get a STUDENT label on their profile and listings.",
+      "Verified students get a Student badge on their profile and listings.",
   },
   {
     id: "3",
-    no: "03",
-    title: "List your first item in a minute.",
+    icon: "camera",
+    title: "List your first item in a minute",
     description: "Take a photo, set a price, done. It is free.",
   },
 ];
@@ -61,9 +62,12 @@ export default function Onboarding() {
       <View style={styles.topBar}>
         <Logo size={26} />
         {!isLast && (
-          <Pressable onPress={() => completeOnboarding()} hitSlop={12}>
-            <Text style={styles.skip}>Skip</Text>
-          </Pressable>
+          <Button
+            title="Skip"
+            variant="ghost"
+            size="sm"
+            onPress={() => completeOnboarding()}
+          />
         )}
       </View>
 
@@ -82,7 +86,13 @@ export default function Onboarding() {
         })}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]}>
-            <Text style={styles.no}>{item.no}</Text>
+            <View style={styles.illustration}>
+              <Ionicons
+                name={item.icon}
+                size={72}
+                color={theme.colors.primary}
+              />
+            </View>
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.description}>{item.description}</Text>
           </View>
@@ -90,11 +100,11 @@ export default function Onboarding() {
       />
 
       <View style={styles.footer}>
-        <View style={styles.bars}>
+        <View style={styles.dots}>
           {SLIDES.map((s, i) => (
             <View
               key={s.id}
-              style={[styles.bar, i <= index && styles.barActive]}
+              style={[styles.dot, i === index && styles.dotActive]}
             />
           ))}
         </View>
@@ -107,46 +117,54 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   topBar: {
-    height: 52,
+    minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: theme.spacing.xl,
   },
-  skip: {
-    fontFamily: theme.fonts.bodyBold,
-    color: theme.colors.textMuted,
-    fontSize: theme.font.md,
-  },
   slide: {
     flex: 1,
+    alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: theme.spacing.xl,
-    gap: theme.spacing.md,
+    gap: theme.spacing.lg,
   },
-  no: {
-    fontFamily: theme.fonts.display,
-    fontSize: 120,
-    lineHeight: 120,
-    letterSpacing: -4,
-    color: theme.colors.primary,
-    includeFontPadding: false,
+  illustration: {
+    width: 168,
+    height: 168,
+    borderRadius: theme.radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: theme.spacing.md,
+    backgroundColor: theme.colors.primarySoft,
   },
   title: {
+    textAlign: "center",
     fontFamily: theme.fonts.display,
-    fontSize: 36,
-    lineHeight: 40,
-    letterSpacing: -1,
+    fontSize: theme.font.xxl,
+    lineHeight: 34,
     color: theme.colors.text,
   },
   description: {
+    textAlign: "center",
     fontFamily: theme.fonts.body,
-    fontSize: 17,
-    lineHeight: 25,
+    fontSize: theme.font.md,
+    lineHeight: 24,
     color: theme.colors.textMuted,
   },
   footer: { padding: theme.spacing.xl, gap: theme.spacing.xl },
-  bars: { flexDirection: "row", gap: 6 },
-  bar: { flex: 1, height: 3, backgroundColor: theme.colors.border },
-  barActive: { backgroundColor: theme.colors.text },
+  dots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.disabled,
+    opacity: 0.5,
+  },
+  dotActive: { width: 24, backgroundColor: theme.colors.primary, opacity: 1 },
 });

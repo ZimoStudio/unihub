@@ -1,5 +1,6 @@
+import { AuthFooter } from "@/components/AuthFooter";
+import { AuthHeader } from "@/components/AuthHeader";
 import { Button } from "@/components/Button";
-import { Logo } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
@@ -10,7 +11,6 @@ import { loginSchema, LoginValues } from "@/lib/validation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
-import { Text, View } from "react-native";
 
 export default function Login() {
   const {
@@ -32,18 +32,10 @@ export default function Login() {
 
   return (
     <Screen>
-      <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
-        <Logo size={44} />
-        <Text
-          style={{
-            fontFamily: theme.fonts.heading,
-            fontSize: theme.font.xl,
-            color: theme.colors.text,
-          }}
-        >
-          Sign in to your campus board.
-        </Text>
-      </View>
+      <AuthHeader
+        title="Welcome back"
+        subtitle="Log in to your campus marketplace."
+      />
 
       <Controller
         control={control}
@@ -100,25 +92,11 @@ export default function Login() {
         loading={isSubmitting}
       />
 
-      <View style={{ flexDirection: "row", gap: 4 }}>
-        <Text
-          style={{
-            fontFamily: theme.fonts.body,
-            color: theme.colors.textMuted,
-          }}
-        >
-          Don't have an account?
-        </Text>
-        <Link
-          href="/register"
-          style={{
-            fontFamily: theme.fonts.bodyBold,
-            color: theme.colors.primary,
-          }}
-        >
-          Sign up
-        </Link>
-      </View>
+      <AuthFooter
+        prompt="Don't have an account?"
+        label="Sign up"
+        href="/register"
+      />
     </Screen>
   );
 }
