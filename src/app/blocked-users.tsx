@@ -1,3 +1,7 @@
+import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
@@ -5,14 +9,7 @@ import { BlockedUser, fetchBlockedUsers, unblockUser } from "@/lib/safety";
 import { toast } from "@/lib/toast";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import {
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { FlatList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function BlockedUsers() {
@@ -42,44 +39,42 @@ export default function BlockedUsers() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <View style={styles.header}>
+        <IconButton
+          icon="arrow-back"
+          label="Go back"
+          onPress={() => router.replace("/settings")}
+        />
+        <Text style={styles.title}>Blocked users</Text>
+      </View>
+
       <FlatList
         data={items}
         keyExtractor={(x) => x.blocked_id}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Pressable onPress={() => router.replace("/settings")} hitSlop={12}>
-              <Text style={styles.back}>← Back</Text>
-            </Pressable>
-            <Text style={styles.heading}>Blocked users</Text>
-          </View>
-        }
+        contentContainerStyle={{ flexGrow: 1 }}
         ListEmptyComponent={
-          <Text style={styles.empty}>You haven't blocked anyone.</Text>
+          <EmptyState
+            icon="ban-outline"
+            title="No blocked users"
+            message="People you block can't see your listings or message you."
+          />
         }
         renderItem={({ item }) => (
           <View style={styles.row}>
-            <View style={styles.avatar}>
-              {item.profile?.avatar_url ? (
-                <Image
-                  source={{ uri: item.profile.avatar_url }}
-                  style={styles.avatarImg}
-                />
-              ) : (
-                <Text style={styles.avatarText}>
-                  {(item.profile?.full_name ?? "?").charAt(0).toUpperCase()}
-                </Text>
-              )}
-            </View>
+            <Avatar
+              uri={item.profile?.avatar_url}
+              name={item.profile?.full_name}
+              size={44}
+            />
             <Text style={styles.name} numberOfLines={1}>
               {item.profile?.full_name ?? "User"}
             </Text>
-            <Pressable
+            <Button
+              title="Unblock"
+              variant="outline"
+              size="sm"
               onPress={() => onUnblock(item.blocked_id)}
-              style={styles.btn}
-              hitSlop={8}
-            >
-              <Text style={styles.btnText}>Unblock</Text>
-            </Pressable>
+            />
           </View>
         )}
       />
@@ -89,63 +84,30 @@ export default function BlockedUsers() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
-  header: { padding: theme.spacing.lg, gap: 6 },
-  back: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.md,
-    color: theme.colors.textMuted,
-  },
-  heading: {
-    fontFamily: theme.fonts.display,
-    fontSize: 34,
-    letterSpacing: -1,
-    color: theme.colors.text,
-  },
-  empty: {
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
     padding: theme.spacing.lg,
-    fontFamily: theme.fonts.body,
-    color: theme.colors.textMuted,
+  },
+  title: {
+    fontFamily: theme.fonts.display,
+    fontSize: theme.font.xxl,
+    color: theme.colors.text,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderTopWidth: 1,
+    padding: theme.spacing.lg,
+    backgroundColor: theme.colors.surface,
+    borderTopWidth: theme.border.width,
     borderTopColor: theme.colors.border,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.text,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  avatarImg: { width: "100%", height: "100%" },
-  avatarText: {
-    fontFamily: theme.fonts.display,
-    color: theme.colors.surface,
-    fontSize: 20,
   },
   name: {
     flex: 1,
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.md,
-    color: theme.colors.text,
-  },
-  btn: {
-    borderWidth: 1.5,
-    borderColor: theme.colors.text,
-    borderRadius: theme.radius.sm,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: 6,
-  },
-  btnText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
     color: theme.colors.text,
   },
 });

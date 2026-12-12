@@ -5,14 +5,14 @@ import { REPORT_REASONS, ReportReason, submitReport } from "@/lib/safety";
 import { toast } from "@/lib/toast";
 import { useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 type Props = {
@@ -127,13 +127,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
     padding: theme.spacing.lg,
     gap: theme.spacing.md,
-    borderTopLeftRadius: theme.radius.md,
-    borderTopRightRadius: theme.radius.md,
+    borderTopLeftRadius: theme.radius.lg,
+    borderTopRightRadius: theme.radius.lg,
   },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 28,
-    letterSpacing: -0.8,
+    fontSize: theme.font.xxl,
     color: theme.colors.text,
   },
   row: {
@@ -146,7 +145,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 1.5,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.text,
   },
   radioOn: { backgroundColor: theme.colors.text },
@@ -159,7 +158,7 @@ const styles = StyleSheet.create({
     minHeight: 70,
     maxHeight: 120,
     padding: theme.spacing.md,
-    borderWidth: 1.5,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     borderRadius: theme.radius.md,
     fontFamily: theme.fonts.body,

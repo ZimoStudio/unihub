@@ -34,7 +34,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  new Date(iso).toLocaleTimeString("en-MY", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();

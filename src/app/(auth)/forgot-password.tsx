@@ -1,4 +1,5 @@
 import { Button } from "@/components/Button";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
@@ -6,12 +7,12 @@ import { resetPassword, updatePassword, verifyResetCode } from "@/lib/auth";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import {
-    ForgotEmailValues,
-    NewPasswordValues,
-    ResetCodeValues,
-    forgotEmailSchema,
-    newPasswordSchema,
-    resetCodeSchema,
+  ForgotEmailValues,
+  NewPasswordValues,
+  ResetCodeValues,
+  forgotEmailSchema,
+  newPasswordSchema,
+  resetCodeSchema,
 } from "@/lib/validation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
@@ -232,9 +233,11 @@ export default function ForgotPassword() {
   return (
     <Screen>
       {step !== "password" && (
-        <Pressable onPress={() => router.replace("/login")} hitSlop={12}>
-          <Text style={styles.back}>← Back to login</Text>
-        </Pressable>
+        <IconButton
+          icon="arrow-back"
+          label="Back to login"
+          onPress={() => router.replace("/login")}
+        />
       )}
 
       {step === "email" && (
@@ -254,14 +257,10 @@ export default function ForgotPassword() {
 }
 
 const styles = StyleSheet.create({
-  back: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.md,
-    color: theme.colors.textMuted,
-  },
   heading: {
-    fontFamily: theme.fonts.heading,
-    fontSize: theme.font.xl,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.font.xxl,
+    lineHeight: 34,
     color: theme.colors.text,
   },
   hint: {

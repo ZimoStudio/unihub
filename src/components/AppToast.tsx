@@ -1,39 +1,45 @@
 import { theme } from "@/constants/appTheme";
+import { Ionicons } from "@expo/vector-icons";
+import { ComponentProps } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ToastConfig } from "react-native-toast-message";
 
-const make = (stripe: string) =>
+type IconName = ComponentProps<typeof Ionicons>["name"];
+
+const make = (icon: IconName, color: string) =>
   function AppToast({ text1 }: { text1?: string }) {
     return (
-      <View style={styles.box}>
-        <View style={[styles.stripe, { backgroundColor: stripe }]} />
+      <View style={styles.box} accessibilityRole="alert">
+        <Ionicons name={icon} size={22} color={color} />
         <Text style={styles.text}>{text1}</Text>
       </View>
     );
   };
 
 export const toastConfig: ToastConfig = {
-  success: make(theme.colors.success),
-  error: make(theme.colors.primary),
-  info: make(theme.colors.accent),
+  success: make("checkmark-circle", theme.colors.success),
+  error: make("alert-circle", theme.colors.danger),
+  info: make("information-circle", theme.colors.primary),
 };
 
 const styles = StyleSheet.create({
   box: {
     flexDirection: "row",
-    alignItems: "stretch",
+    alignItems: "center",
+    gap: theme.spacing.md,
     marginHorizontal: theme.spacing.lg,
-    backgroundColor: theme.colors.text,
-    borderRadius: theme.radius.sm,
-    overflow: "hidden",
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    ...theme.shadow.raised,
   },
-  stripe: { width: 6 },
   text: {
     flex: 1,
-    paddingVertical: 14,
-    paddingHorizontal: theme.spacing.md,
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 14,
-    color: theme.colors.surface,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
   },
 });

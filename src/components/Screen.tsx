@@ -1,13 +1,19 @@
 import { theme } from "@/constants/appTheme";
 import {
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export function Screen({ children }: { children: React.ReactNode }) {
+export function Screen({
+  children,
+  align = "center",
+}: {
+  children: React.ReactNode;
+  align?: "center" | "top";
+}) {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -15,7 +21,10 @@ export function Screen({ children }: { children: React.ReactNode }) {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            align === "top" && styles.top,
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -34,5 +43,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: theme.spacing.xl,
     gap: theme.spacing.lg,
+  },
+  top: {
+    justifyContent: "flex-start",
   },
 });

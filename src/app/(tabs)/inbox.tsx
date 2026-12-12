@@ -26,7 +26,7 @@ function shortTime(iso: string) {
   if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;
-  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+  return d.toLocaleDateString("en-MY", { day: "numeric", month: "short" });
 }
 
 function Separator() {
