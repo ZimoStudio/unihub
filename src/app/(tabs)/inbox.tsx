@@ -1,25 +1,23 @@
+import { Avatar } from "@/components/Avatar";
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
+import { Skeleton } from "@/components/Skeleton";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
-    ConversationSummary,
-    fetchConversations,
-    fetchUnreadCounts,
+  ConversationSummary,
+  fetchConversations,
+  fetchUnreadCounts,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    FlatList,
-    Image,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const AVATAR = 52;
 
 function shortTime(iso: string) {
   const d = new Date(iso);
@@ -31,6 +29,31 @@ function shortTime(iso: string) {
   return d.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
+function Separator() {
+  return (
+    <View style={styles.separatorWrap}>
+      <View style={styles.separator} />
+    </View>
+  );
+}
+
+function InboxSkeleton() {
+  return (
+    <View>
+      {Array.from({ length: 6 }, (_, i) => (
+        <View key={i} style={styles.row}>
+          <Skeleton width={AVATAR} height={AVATAR} radius={AVATAR / 2} />
+          <View style={styles.main}>
+            <Skeleton height={14} width="45%" />
+            <Skeleton height={12} width="65%" />
+            <Skeleton height={12} width="80%" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function Inbox() {
   const { session } = useAuth();
   const router = useRouter();
@@ -40,9 +63,11 @@ export default function Inbox() {
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!me) return;
+  // Pulang mesej ralat, atau null jika berjaya
+  const load = useCallback(async (): Promise<string | null> => {
+    if (!me) return null;
     try {
       const [c, u] = await Promise.all([
         fetchConversations(),
@@ -50,8 +75,12 @@ export default function Inbox() {
       ]);
       setItems(c);
       setUnread(u);
+      setError(null);
+      return null;
     } catch (e) {
-      toast.error(getAuthErrorMessage(e));
+      const message = getAuthErrorMessage(e);
+      setError(message);
+      return message;
     }
   }, [me]);
 
@@ -69,7 +98,9 @@ export default function Inbox() {
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
-        () => load(),
+        () => {
+          load();
+        },
       )
       .subscribe();
     return () => {
@@ -79,133 +110,125 @@ export default function Inbox() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    const message = await load();
+    if (message) toast.error(message);
     setRefreshing(false);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={theme.colors.text} />
-      </View>
-    );
-  }
+  const onRetry = () => {
+    setLoading(true);
+    load().finally(() => setLoading(false));
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <FlatList
-        data={items}
-        keyExtractor={(c) => c.id}
-        refreshing={refreshing}
-        onRefresh={onRefresh}
-        contentContainerStyle={{ flexGrow: 1 }}
-        ListHeaderComponent={<Text style={styles.heading}>Inbox</Text>}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No messages yet.</Text>
-            <Text style={styles.emptyText}>
-              Open a listing and tap Contact seller to start a chat.
-            </Text>
-          </View>
-        }
-        renderItem={({ item }) => {
-          const other = me === item.buyer_id ? item.seller : item.buyer;
-          const count = unread[item.id] ?? 0;
-          const cover = item.listing?.images?.[0];
-          return (
-            <Pressable
-              style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
-              onPress={() =>
-                router.push({ pathname: "/chat/[id]", params: { id: item.id } })
-              }
-            >
-              {cover ? (
-                <Image source={{ uri: cover }} style={styles.thumb} />
-              ) : (
-                <View
-                  style={[
-                    styles.thumb,
-                    { backgroundColor: theme.colors.primarySoft },
-                  ]}
-                />
-              )}
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={styles.topLine}>
+      <Text style={styles.heading}>Inbox</Text>
+
+      {loading ? (
+        <InboxSkeleton />
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(c) => c.id}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          contentContainerStyle={{ flexGrow: 1 }}
+          ItemSeparatorComponent={Separator}
+          ListEmptyComponent={
+            error ? (
+              <ErrorState message={error} onRetry={onRetry} />
+            ) : (
+              <EmptyState
+                icon="chatbubbles-outline"
+                title="No messages yet"
+                message="Open a listing and tap Contact seller to start a chat."
+                actionLabel="Browse listings"
+                onAction={() => router.push("/")}
+              />
+            )
+          }
+          renderItem={({ item }) => {
+            const other = me === item.buyer_id ? item.seller : item.buyer;
+            const name = other?.full_name ?? "User";
+            const count = unread[item.id] ?? 0;
+            return (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.row,
+                  pressed && { opacity: 0.7 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Chat with ${name}${count > 0 ? `, ${count} unread` : ""}`}
+                onPress={() =>
+                  router.push({
+                    pathname: "/chat/[id]",
+                    params: { id: item.id },
+                  })
+                }
+              >
+                <Avatar uri={other?.avatar_url} name={name} size={AVATAR} />
+
+                <View style={styles.main}>
                   <Text style={styles.name} numberOfLines={1}>
-                    {other?.full_name ?? "User"}
+                    {name}
                   </Text>
-                  <Text style={styles.time}>
+                  <Text style={styles.listingTitle} numberOfLines={1}>
+                    {item.listing?.title ?? "Listing unavailable"}
+                  </Text>
+                  <Text
+                    style={[styles.preview, count > 0 && styles.previewUnread]}
+                    numberOfLines={1}
+                  >
+                    {item.last_message}
+                  </Text>
+                </View>
+
+                <View style={styles.side}>
+                  <Text style={[styles.time, count > 0 && styles.timeUnread]}>
                     {shortTime(item.last_message_at)}
                   </Text>
+                  {count > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>
+                        {count > 9 ? "9+" : count}
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                <Text style={styles.listingTitle} numberOfLines={1}>
-                  {item.listing?.title ?? "Listing unavailable"}
-                </Text>
-                <Text
-                  style={[styles.preview, count > 0 && styles.previewUnread]}
-                  numberOfLines={1}
-                >
-                  {item.last_message}
-                </Text>
-              </View>
-              {count > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {count > 9 ? "9+" : count}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        }}
-      />
+              </Pressable>
+            );
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.background,
-  },
   heading: {
     fontFamily: theme.fonts.display,
-    fontSize: 34,
-    letterSpacing: -1,
+    fontSize: theme.font.xxl,
     color: theme.colors.text,
-    paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.md,
-    paddingBottom: theme.spacing.md,
+    padding: theme.spacing.lg,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    padding: theme.spacing.lg,
+    backgroundColor: theme.colors.surface,
   },
-  thumb: { width: 56, height: 64, borderRadius: theme.radius.sm },
-  topLine: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  main: { flex: 1, gap: 2 },
   name: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.md,
     color: theme.colors.text,
-    flexShrink: 1,
-  },
-  time: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.textMuted,
   },
   listingTitle: {
     fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.primary,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
   },
   preview: {
     fontFamily: theme.fonts.body,
@@ -213,25 +236,35 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
   },
   previewUnread: { fontFamily: theme.fonts.bodyBold, color: theme.colors.text },
+  side: {
+    alignSelf: "stretch",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+  },
+  time: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  timeUnread: { fontFamily: theme.fonts.bodyBold, color: theme.colors.primary },
   badge: {
     minWidth: 22,
     height: 22,
     paddingHorizontal: 6,
-    borderRadius: 2,
+    borderRadius: theme.radius.full,
     backgroundColor: theme.colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
   badgeText: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 11,
+    fontSize: theme.font.xs,
     color: theme.colors.white,
   },
-  empty: { paddingTop: 40, paddingHorizontal: theme.spacing.xl, gap: 4 },
-  emptyTitle: {
-    fontFamily: theme.fonts.heading,
-    fontSize: theme.font.lg,
-    color: theme.colors.text,
+  separatorWrap: { backgroundColor: theme.colors.surface },
+  separator: {
+    height: theme.border.width,
+    marginLeft: theme.spacing.lg + AVATAR + theme.spacing.md,
+    backgroundColor: theme.colors.border,
   },
-  emptyText: { fontFamily: theme.fonts.body, color: theme.colors.textMuted },
 });

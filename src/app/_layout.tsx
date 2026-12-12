@@ -12,6 +12,7 @@ import {
 } from "@expo-google-fonts/instrument-sans";
 import { Slot, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import Toast from "react-native-toast-message";
 
@@ -65,6 +66,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <OnboardingProvider>
+        <StatusBar style="dark" />
         <RootGuard />
         <Toast config={toastConfig} />
       </OnboardingProvider>

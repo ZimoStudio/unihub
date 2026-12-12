@@ -1,4 +1,6 @@
 import { theme } from "@/constants/appTheme";
+import { useAuth } from "@/context/AuthContext";
+import { useUnreadCount } from "@/hooks/use-unread-count";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { ComponentProps } from "react";
@@ -25,6 +27,9 @@ const tabIcon =
   );
 
 export default function TabsLayout() {
+  const { session } = useAuth();
+  const unread = useUnreadCount(session?.user.id);
+
   return (
     <Tabs
       screenOptions={{
@@ -55,6 +60,13 @@ export default function TabsLayout() {
         options={{
           title: "Inbox",
           tabBarIcon: tabIcon("chatbubble", "chatbubble-outline"),
+          tabBarBadge: unread > 0 ? (unread > 9 ? "9+" : unread) : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: theme.colors.primary,
+            color: theme.colors.white,
+            fontFamily: theme.fonts.bodyBold,
+            fontSize: 11,
+          },
         }}
       />
       <Tabs.Screen

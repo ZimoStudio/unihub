@@ -246,11 +246,14 @@ export default function ListingDetailScreen() {
                   </Text>
                   {item.seller?.is_student_verified && <StudentBadge />}
                 </View>
-                <Text style={styles.sellerMeta}>
-                  {item.seller?.is_student_verified
-                    ? (item.seller.university ?? "Student verified")
-                    : "Not verified as student"}
-                </Text>
+                {(!item.seller?.is_student_verified ||
+                  !!item.seller.university) && (
+                  <Text style={styles.sellerMeta}>
+                    {item.seller?.is_student_verified
+                      ? item.seller.university
+                      : "Not verified as student"}
+                  </Text>
+                )}
               </View>
             </View>
           </View>

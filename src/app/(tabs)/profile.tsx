@@ -144,9 +144,11 @@ export default function Profile() {
               {profile?.is_student_verified ? (
                 <View style={styles.studentRow}>
                   <StudentBadge />
-                  <Text style={styles.muted} numberOfLines={1}>
-                    {profile.university ?? "Student verified"}
-                  </Text>
+                  {!!profile.university && (
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {profile.university}
+                    </Text>
+                  )}
                 </View>
               ) : (
                 <Text style={styles.muted}>Not verified as student</Text>

@@ -1,4 +1,8 @@
+import { Avatar } from "@/components/Avatar";
+import { IconButton } from "@/components/IconButton";
+import { PriceDisplay } from "@/components/PriceDisplay";
 import { SafetyMenu } from "@/components/SafetyMenu";
+import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -12,12 +16,13 @@ import {
 import { getAuthErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -109,45 +114,39 @@ export default function Chat() {
   if (loading || !conv) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={theme.colors.text} />
+        <ActivityIndicator color={theme.colors.primary} />
       </View>
     );
   }
 
   const other = me === conv.buyer_id ? conv.seller : conv.buyer;
   const cover = conv.listing?.images?.[0];
+  const canSend = !!text.trim() && !sending;
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <Pressable onPress={goBack} hitSlop={12}>
-          <Text style={styles.back}>← Back</Text>
-        </Pressable>
+        <IconButton icon="arrow-back" label="Go back" onPress={goBack} />
+        <Avatar uri={other?.avatar_url} name={other?.full_name} size={40} />
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={1}>
             {other?.full_name ?? "User"}
           </Text>
-          {other?.is_student_verified && (
-            <View style={styles.student}>
-              <Text style={styles.studentText}>STUDENT</Text>
-            </View>
-          )}
-          <View style={{ marginLeft: "auto" }}>
-            <SafetyMenu
-              targetUserId={
-                me === conv.buyer_id ? conv.seller_id : conv.buyer_id
-              }
-              targetName={other?.full_name}
-              listingId={conv.listing?.id}
-              onBlocked={goBack}
-            />
-          </View>
+          {other?.is_student_verified && <StudentBadge />}
         </View>
+        <SafetyMenu
+          targetUserId={me === conv.buyer_id ? conv.seller_id : conv.buyer_id}
+          targetName={other?.full_name}
+          listingId={conv.listing?.id}
+          onBlocked={goBack}
+        />
       </View>
 
       {conv.listing && (
         <Pressable
           style={styles.listing}
+          accessibilityRole="button"
+          accessibilityLabel="Open listing"
           onPress={() =>
             router.push({
               pathname: "/listing/[id]",
@@ -156,23 +155,31 @@ export default function Chat() {
           }
         >
           {cover ? (
-            <Image source={{ uri: cover }} style={styles.thumb} />
-          ) : (
-            <View
-              style={[
-                styles.thumb,
-                { backgroundColor: theme.colors.primarySoft },
-              ]}
+            <Image
+              source={{ uri: cover }}
+              style={styles.thumb}
+              contentFit="cover"
             />
+          ) : (
+            <View style={[styles.thumb, styles.thumbEmpty]}>
+              <Ionicons
+                name="image-outline"
+                size={18}
+                color={theme.colors.disabled}
+              />
+            </View>
           )}
-          <View style={{ flex: 1 }}>
+          <View style={styles.listingText}>
             <Text style={styles.listingTitle} numberOfLines={1}>
               {conv.listing.title}
             </Text>
-            <Text style={styles.listingPrice}>
-              RM {Number(conv.listing.price).toFixed(0)}
-            </Text>
+            <PriceDisplay value={conv.listing.price} size="sm" />
           </View>
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={theme.colors.disabled}
+          />
         </Pressable>
       )}
 
@@ -200,10 +207,7 @@ export default function Chat() {
                   style={[styles.bubble, mine ? styles.mine : styles.theirs]}
                 >
                   <Text
-                    style={[
-                      styles.body,
-                      mine && { color: theme.colors.surface },
-                    ]}
+                    style={[styles.body, mine && { color: theme.colors.white }]}
                   >
                     {item.body}
                   </Text>
@@ -221,7 +225,7 @@ export default function Chat() {
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="Type a message..."
+            placeholder="Type a message"
             placeholderTextColor={theme.colors.disabled}
             style={styles.input}
             multiline
@@ -229,13 +233,16 @@ export default function Chat() {
           />
           <Pressable
             onPress={onSend}
-            disabled={!text.trim() || sending}
-            style={[
-              styles.send,
-              (!text.trim() || sending) && { opacity: 0.35 },
-            ]}
+            disabled={!canSend}
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+            style={[styles.send, canSend && styles.sendActive]}
           >
-            <Text style={styles.sendText}>Send</Text>
+            <Ionicons
+              name="arrow-up"
+              size={22}
+              color={canSend ? theme.colors.white : theme.colors.disabled}
+            />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -252,35 +259,26 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   header: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    gap: 6,
-    borderBottomWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm,
+    paddingRight: theme.spacing.lg,
+    backgroundColor: theme.colors.surface,
+    borderBottomWidth: theme.border.width,
     borderBottomColor: theme.colors.border,
   },
-  back: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
-    color: theme.colors.textMuted,
+  nameRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
   },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: {
-    fontFamily: theme.fonts.display,
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: theme.colors.text,
     flexShrink: 1,
-  },
-  student: {
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 2,
-  },
-  studentText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.lg,
     color: theme.colors.text,
   },
   listing: {
@@ -288,28 +286,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: theme.spacing.md,
     padding: theme.spacing.md,
-    marginHorizontal: theme.spacing.lg,
-    marginTop: theme.spacing.md,
-    borderWidth: 1.5,
-    borderColor: theme.colors.text,
-    borderRadius: theme.radius.md,
+    paddingHorizontal: theme.spacing.lg,
     backgroundColor: theme.colors.surface,
+    borderBottomWidth: theme.border.width,
+    borderBottomColor: theme.colors.border,
   },
-  thumb: { width: 44, height: 44, borderRadius: theme.radius.sm },
+  thumb: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.placeholder,
+  },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  listingText: { flex: 1, gap: 2 },
   listingTitle: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 14,
+    fontSize: theme.font.sm,
     color: theme.colors.text,
-  },
-  listingPrice: {
-    fontFamily: theme.fonts.heading,
-    fontSize: 14,
-    color: theme.colors.primary,
   },
   list: { padding: theme.spacing.lg, gap: theme.spacing.md },
   empty: {
     textAlign: "center",
     fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
     color: theme.colors.textMuted,
     paddingVertical: 40,
   },
@@ -317,16 +316,16 @@ const styles = StyleSheet.create({
   left: { alignSelf: "flex-start" },
   right: { alignSelf: "flex-end", alignItems: "flex-end" },
   bubble: {
-    paddingHorizontal: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
     paddingVertical: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: theme.radius.lg,
   },
-  mine: { backgroundColor: theme.colors.text, borderBottomRightRadius: 2 },
+  mine: { backgroundColor: theme.colors.primary, borderBottomRightRadius: 4 },
   theirs: {
     backgroundColor: theme.colors.surface,
-    borderWidth: 1.5,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
-    borderBottomLeftRadius: 2,
+    borderBottomLeftRadius: 4,
   },
   body: {
     fontFamily: theme.fonts.body,
@@ -336,7 +335,7 @@ const styles = StyleSheet.create({
   },
   time: {
     fontFamily: theme.fonts.body,
-    fontSize: 11,
+    fontSize: theme.font.xs,
     color: theme.colors.textMuted,
   },
   inputBar: {
@@ -344,36 +343,32 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: theme.spacing.sm,
     padding: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
+    borderTopWidth: theme.border.width,
+    borderTopColor: theme.colors.border,
   },
   input: {
     flex: 1,
-    maxHeight: 110,
     minHeight: 44,
-    paddingHorizontal: theme.spacing.md,
+    maxHeight: 110,
+    paddingHorizontal: theme.spacing.lg,
     paddingTop: 12,
     paddingBottom: 12,
-    borderWidth: 1.5,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
+    borderRadius: theme.radius.lg,
     fontFamily: theme.fonts.body,
     fontSize: theme.font.md,
     color: theme.colors.text,
     backgroundColor: theme.colors.background,
   },
   send: {
+    width: 44,
     height: 44,
-    paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.text,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.placeholder,
     alignItems: "center",
     justifyContent: "center",
   },
-  sendText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.md,
-    color: theme.colors.surface,
-  },
+  sendActive: { backgroundColor: theme.colors.primary },
 });
