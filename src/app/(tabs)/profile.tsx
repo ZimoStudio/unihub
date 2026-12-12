@@ -1,37 +1,44 @@
+import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
+import { ErrorState } from "@/components/ErrorState";
+import { IconButton } from "@/components/IconButton";
+import { Skeleton } from "@/components/Skeleton";
+import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
-import { signOut } from "@/lib/auth";
 import { getAuthErrorMessage } from "@/lib/errors";
-import {
-  deleteListing,
-  fetchMyListings,
-  fetchMyProfile,
-  MyListing,
-  MyProfile,
-  setListingStatus,
-} from "@/lib/listings";
+import { fetchMyListings, fetchMyProfile, MyProfile } from "@/lib/listings";
 import { toast } from "@/lib/toast";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const STATUS_LABEL = {
-  active: "Active",
-  sold: "Sold",
-  hidden: "Hidden",
-} as const;
+function Tile({
+  count,
+  label,
+  onPress,
+}: {
+  count: number;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} listings: ${count}`}
+      style={({ pressed }) => [
+        styles.tile,
+        pressed && { backgroundColor: theme.colors.placeholder },
+      ]}
+    >
+      <Text style={styles.tileNum}>{count}</Text>
+      <Text style={styles.tileLabel}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export default function Profile() {
   const { session } = useAuth();
@@ -39,9 +46,9 @@ export default function Profile() {
   const userId = session?.user.id;
 
   const [profile, setProfile] = useState<MyProfile | null>(null);
-  const [listings, setListings] = useState<MyListing[]>([]);
+  const [counts, setCounts] = useState({ active: 0, sold: 0 });
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -51,9 +58,15 @@ export default function Profile() {
         fetchMyListings(userId),
       ]);
       setProfile(p);
-      setListings(l);
+      setCounts({
+        active: l.filter((x) => x.status === "active").length,
+        sold: l.filter((x) => x.status === "sold").length,
+      });
+      setError(null);
     } catch (e) {
-      toast.error(getAuthErrorMessage(e));
+      const message = getAuthErrorMessage(e);
+      setError(message);
+      toast.error(message);
     }
   }, [userId]);
 
@@ -63,66 +76,54 @@ export default function Profile() {
     }, [load]),
   );
 
-  const toggleSold = async (item: MyListing) => {
-    const next = item.status === "sold" ? "active" : "sold";
-    setBusyId(item.id);
-    try {
-      await setListingStatus(item.id, next);
-      setListings((prev) =>
-        prev.map((l) => (l.id === item.id ? { ...l, status: next } : l)),
-      );
-      toast.success(next === "sold" ? "Marked as sold" : "Listing reactivated");
-    } catch (e) {
-      toast.error(getAuthErrorMessage(e));
-    } finally {
-      setBusyId(null);
-    }
+  const onRetry = () => {
+    setLoading(true);
+    load().finally(() => setLoading(false));
   };
 
-  const confirmDelete = (item: MyListing) => {
-    Alert.alert(
-      "Delete listing?",
-      `"${item.title}" will be deleted permanently.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            setBusyId(item.id);
-            try {
-              await deleteListing(item.id, item.images);
-              setListings((prev) => prev.filter((l) => l.id !== item.id));
-              toast.success("Listing deleted");
-            } catch (e) {
-              toast.error(getAuthErrorMessage(e));
-            } finally {
-              setBusyId(null);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const confirmLogout = () => {
-    Alert.alert("Log out?", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log out", style: "destructive", onPress: () => signOut() },
-    ]);
-  };
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.title}>Profile</Text>
+      <IconButton
+        icon="settings-outline"
+        label="Settings"
+        onPress={() => router.push("/settings")}
+      />
+    </View>
+  );
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-      </View>
+      <SafeAreaView style={styles.safe} edges={["top"]}>
+        <View style={styles.content}>
+          {header}
+          <View style={styles.card}>
+            <View style={styles.identity}>
+              <Skeleton width={72} height={72} radius={36} />
+              <View style={styles.identityText}>
+                <Skeleton height={20} width="60%" />
+                <Skeleton height={14} width="40%" />
+              </View>
+            </View>
+            <Skeleton height={14} width="70%" />
+            <Skeleton height={48} radius={theme.radius.md} />
+          </View>
+          <Skeleton height={104} radius={theme.radius.md} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !profile) {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top"]}>
+        <View style={styles.content}>{header}</View>
+        <ErrorState message={error} onRetry={onRetry} />
+      </SafeAreaView>
     );
   }
 
   const name = profile?.full_name ?? "User";
-  const activeCount = listings.filter((l) => l.status === "active").length;
-  const soldCount = listings.filter((l) => l.status === "sold").length;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -130,183 +131,102 @@ export default function Profile() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
+        {header}
+
         {/* Kad profil */}
         <View style={styles.card}>
-          <View style={styles.topRow}>
-            <View style={styles.avatar}>
-              {profile?.avatar_url ? (
-                <Image
-                  source={{ uri: profile.avatar_url }}
-                  style={styles.avatarImg}
-                />
+          <View style={styles.identity}>
+            <Avatar uri={profile?.avatar_url} name={name} size={72} />
+            <View style={styles.identityText}>
+              <Text style={styles.name} numberOfLines={1}>
+                {name}
+              </Text>
+              {profile?.is_student_verified ? (
+                <View style={styles.studentRow}>
+                  <StudentBadge />
+                  <Text style={styles.muted} numberOfLines={1}>
+                    {profile.university ?? "Student verified"}
+                  </Text>
+                </View>
               ) : (
-                <Text style={styles.avatarText}>
-                  {name.charAt(0).toUpperCase()}
-                </Text>
+                <Text style={styles.muted}>Not verified as student</Text>
               )}
             </View>
-
-            <Pressable
-              onPress={() => router.push("/edit-profile")}
-              style={styles.editBtn}
-              hitSlop={8}
-            >
-              <Text style={styles.editText}>Edit</Text>
-            </Pressable>
           </View>
 
-          <View style={styles.nameRow}>
-            <Text style={styles.name}>{name}</Text>
-          </View>
-          <Text style={styles.email}>{session?.user.email}</Text>
-
-          {!!profile?.phone && (
-            <Text style={styles.email}>{profile.phone}</Text>
-          )}
-
-          {profile?.is_student_verified ? (
-            <View style={styles.verified}>
+          <View style={styles.contact}>
+            <View style={styles.contactRow}>
               <Ionicons
-                name="school-outline"
-                size={14}
-                color={theme.colors.primaryDark}
+                name="mail-outline"
+                size={16}
+                color={theme.colors.textMuted}
               />
-              <Text style={styles.verifiedText}>
-                {profile.university ?? "Student verified"}
+              <Text style={styles.muted} numberOfLines={1}>
+                {session?.user.email}
               </Text>
             </View>
-          ) : (
-            <View style={styles.unverified}>
-              <Text style={styles.unverifiedText}>Not verified as student</Text>
-            </View>
-          )}
-
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <Text style={styles.statNum}>{activeCount}</Text>
-              <Text style={styles.statLabel}>Active</Text>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.stat}>
-              <Text style={styles.statNum}>{soldCount}</Text>
-              <Text style={styles.statLabel}>Sold</Text>
-            </View>
+            {!!profile?.phone && (
+              <View style={styles.contactRow}>
+                <Ionicons
+                  name="call-outline"
+                  size={16}
+                  color={theme.colors.textMuted}
+                />
+                <Text style={styles.muted}>{profile.phone}</Text>
+              </View>
+            )}
           </View>
+
+          <Button
+            title="Edit profile"
+            variant="outline"
+            onPress={() => router.push("/edit-profile")}
+          />
         </View>
 
-        <Pressable onPress={() => router.push("/blocked-users")} hitSlop={8}>
-          <Text style={styles.editText}>Blocked users</Text>
-        </Pressable>
-
-        {/* My Listing */}
-        <Text style={styles.section}>My Listings</Text>
-
-        {listings.length === 0 ? (
-          <View style={styles.empty}>
-            <Ionicons
-              name="pricetags-outline"
-              size={40}
-              color={theme.colors.disabled}
+        {/* My listings */}
+        <View style={styles.selling}>
+          <Pressable
+            onPress={() => router.push("/my-listings")}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.sellingHead,
+              pressed && { backgroundColor: theme.colors.placeholder },
+            ]}
+          >
+            <Text style={styles.sectionTitle}>My listings</Text>
+            <View style={styles.viewAll}>
+              <Text style={styles.viewAllText}>View all</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={theme.colors.textMuted}
+              />
+            </View>
+          </Pressable>
+          <View style={styles.tiles}>
+            <Tile
+              count={counts.active}
+              label="Active"
+              onPress={() =>
+                router.push({
+                  pathname: "/my-listings",
+                  params: { status: "active" },
+                })
+              }
             />
-            <Text style={styles.emptyText}>
-              You haven't listed anything yet
-            </Text>
+            <View style={styles.divider} />
+            <Tile
+              count={counts.sold}
+              label="Sold"
+              onPress={() =>
+                router.push({
+                  pathname: "/my-listings",
+                  params: { status: "sold" },
+                })
+              }
+            />
           </View>
-        ) : (
-          listings.map((item) => {
-            const busy = busyId === item.id;
-            return (
-              <View
-                key={item.id}
-                style={[styles.row, busy && { opacity: 0.5 }]}
-              >
-                <Pressable
-                  style={styles.rowMain}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/listing/[id]",
-                      params: { id: item.id },
-                    })
-                  }
-                >
-                  {item.images[0] ? (
-                    <Image
-                      source={{ uri: item.images[0] }}
-                      style={styles.thumb}
-                    />
-                  ) : (
-                    <View style={[styles.thumb, styles.thumbEmpty]}>
-                      <Ionicons
-                        name="image-outline"
-                        size={22}
-                        color={theme.colors.textMuted}
-                      />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.rowPrice}>
-                      RM {Number(item.price).toFixed(2)}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.rowStatus,
-                        item.status === "sold" && {
-                          color: theme.colors.danger,
-                        },
-                        item.status === "active" && {
-                          color: theme.colors.success,
-                        },
-                      ]}
-                    >
-                      {STATUS_LABEL[item.status]}
-                    </Text>
-                  </View>
-                </Pressable>
-
-                <View style={styles.actions}>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => toggleSold(item)}
-                    style={styles.actionBtn}
-                    hitSlop={6}
-                  >
-                    <Ionicons
-                      name={
-                        item.status === "sold"
-                          ? "refresh-outline"
-                          : "checkmark-done-outline"
-                      }
-                      size={20}
-                      color={theme.colors.text}
-                    />
-                  </Pressable>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => confirmDelete(item)}
-                    style={styles.actionBtn}
-                    hitSlop={6}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={20}
-                      color={theme.colors.danger}
-                    />
-                  </Pressable>
-                </View>
-              </View>
-            );
-          })
-        )}
-
-        <View style={{ marginTop: theme.spacing.lg }}>
-          <Button
-            title="Log keluar"
-            variant="outline"
-            onPress={confirmLogout}
-          />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -315,183 +235,94 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: {
     padding: theme.spacing.lg,
-    gap: theme.spacing.md,
+    gap: theme.spacing.lg,
     paddingBottom: theme.spacing.xxl,
   },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: 1.5,
-    borderColor: theme.colors.text,
-    padding: theme.spacing.xl,
-    gap: theme.spacing.sm,
-  },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.text,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  avatarImg: { width: "100%", height: "100%" },
-  avatarText: {
-    fontFamily: theme.fonts.display,
-    color: theme.colors.surface,
-    fontSize: 32,
-  },
-  nameRow: {
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: theme.spacing.xs,
+    justifyContent: "space-between",
   },
-  name: {
+  title: {
     fontFamily: theme.fonts.display,
-    fontSize: 26,
-    letterSpacing: -0.8,
+    fontSize: theme.font.xxl,
     color: theme.colors.text,
   },
-  email: {
+  card: {
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  identity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.lg,
+  },
+  identityText: { flex: 1, gap: theme.spacing.xs },
+  name: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.xl,
+    color: theme.colors.text,
+  },
+  studentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+  },
+  muted: {
+    flexShrink: 1,
     fontFamily: theme.fonts.body,
     fontSize: theme.font.sm,
     color: theme.colors.textMuted,
   },
-  verified: {
-    alignSelf: "flex-start",
+  contact: { gap: theme.spacing.xs },
+  contactRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 2,
+    gap: theme.spacing.sm,
   },
-  verifiedText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    color: theme.colors.text,
-  },
-  unverified: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
+  selling: {
+    overflow: "hidden",
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
     borderColor: theme.colors.border,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 2,
+    backgroundColor: theme.colors.surface,
   },
-  unverifiedText: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.textMuted,
-  },
-  stats: {
+  sellingHead: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  stat: { flex: 1 },
-  statNum: {
-    fontFamily: theme.fonts.display,
-    fontSize: 32,
-    letterSpacing: -1,
-    color: theme.colors.text,
-  },
-  statLabel: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.textMuted,
-  },
-  divider: {
-    width: 1,
-    height: 36,
-    backgroundColor: theme.colors.border,
-    marginRight: theme.spacing.lg,
-  },
-  section: {
-    fontFamily: theme.fonts.heading,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    color: theme.colors.text,
-    marginTop: theme.spacing.md,
-  },
-  empty: {
-    alignItems: "center",
-    paddingVertical: theme.spacing.xl,
-    gap: theme.spacing.sm,
-  },
-  emptyText: { fontFamily: theme.fonts.body, color: theme.colors.textMuted },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: theme.spacing.md,
-    gap: theme.spacing.sm,
-    borderBottomWidth: 1,
+    justifyContent: "space-between",
+    padding: theme.spacing.lg,
+    borderBottomWidth: theme.border.width,
     borderBottomColor: theme.colors.border,
   },
-  rowMain: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing.md,
-  },
-  thumb: { width: 60, height: 72, borderRadius: theme.radius.sm },
-  thumbEmpty: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.primarySoft,
-  },
-  rowTitle: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.md,
-    color: theme.colors.text,
-  },
-  rowPrice: {
+  sectionTitle: {
     fontFamily: theme.fonts.heading,
-    fontSize: theme.font.sm,
+    fontSize: theme.font.lg,
     color: theme.colors.text,
   },
-  rowStatus: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
+  viewAll: { flexDirection: "row", alignItems: "center", gap: 2 },
+  viewAllText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
     color: theme.colors.textMuted,
   },
-  actions: { flexDirection: "row", gap: theme.spacing.xs },
-  actionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: theme.radius.sm,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  editBtn: {
-    borderWidth: 1.5,
-    borderColor: theme.colors.text,
-    borderRadius: theme.radius.sm,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: 6,
-  },
-  editText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
+  tiles: { flexDirection: "row", alignItems: "stretch" },
+  tile: { flex: 1, alignItems: "center", paddingVertical: theme.spacing.lg },
+  tileNum: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.xl,
     color: theme.colors.text,
   },
+  tileLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  divider: { width: theme.border.width, backgroundColor: theme.colors.border },
 });

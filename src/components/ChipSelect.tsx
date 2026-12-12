@@ -20,10 +20,12 @@ export function ChipSelect<T extends string | number>({
 }: Props<T>) {
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
+      {!!label && <Text style={styles.label}>{label}</Text>}
+
       <View style={styles.row}>
         {options.map((o) => {
           const active = o.value === value;
+
           return (
             <Pressable
               key={String(o.value)}
@@ -39,6 +41,7 @@ export function ChipSelect<T extends string | number>({
           );
         })}
       </View>
+
       {!!error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
@@ -51,7 +54,11 @@ const styles = StyleSheet.create({
     fontSize: theme.font.sm,
     color: theme.colors.text,
   },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+  row: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.sm,
+  },
   chip: {
     minHeight: 40,
     justifyContent: "center",

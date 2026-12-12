@@ -6,12 +6,12 @@ import { toast } from "@/lib/toast";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-    FlatList,
-    Image,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -47,7 +47,7 @@ export default function BlockedUsers() {
         keyExtractor={(x) => x.blocked_id}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Pressable onPress={() => router.replace("/profile")} hitSlop={12}>
+            <Pressable onPress={() => router.replace("/settings")} hitSlop={12}>
               <Text style={styles.back}>← Back</Text>
             </Pressable>
             <Text style={styles.heading}>Blocked users</Text>

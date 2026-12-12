@@ -16,6 +16,7 @@ export const theme = {
     disabled: "#8A919C",
     white: "#FFFFFF",
     overlay: "rgba(17, 24, 39, 0.55)",
+    successSoft: "#E3F4EA",
   },
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   radius: { sm: 8, md: 12, lg: 16, full: 999 },
