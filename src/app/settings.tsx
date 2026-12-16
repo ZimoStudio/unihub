@@ -1,20 +1,16 @@
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { IconButton } from "@/components/IconButton";
 import { MenuRow } from "@/components/MenuRow";
 import { theme } from "@/constants/appTheme";
 import { signOut } from "@/lib/auth";
 import { useRouter } from "expo-router";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Settings() {
   const router = useRouter();
-
-  const confirmLogout = () => {
-    Alert.alert("Log out?", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log out", style: "destructive", onPress: () => signOut() },
-    ]);
-  };
+  const [logoutOpen, setLogoutOpen] = useState(false);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -46,10 +42,23 @@ export default function Settings() {
             icon="log-out-outline"
             label="Log out"
             destructive
-            onPress={confirmLogout}
+            onPress={() => setLogoutOpen(true)}
           />
         </View>
       </ScrollView>
+
+      <ConfirmSheet
+        visible={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        title="Log out"
+        icon="log-out-outline"
+        heading="Log out of UniHub?"
+        message="You'll need to log in again to buy, sell or chat."
+        points={["Your listings and messages stay saved on your account."]}
+        confirmLabel="Log out"
+        destructive
+        onConfirm={signOut}
+      />
     </SafeAreaView>
   );
 }

@@ -34,7 +34,7 @@ export async function fetchListing(id: string): Promise<ListingDetail> {
   const { data, error } = await supabase
     .from("listings")
     .select(
-      "id, title, description, price, images, condition, location, status, created_at, seller_id, category:categories(name), seller:profiles!listings_seller_id_fkey(full_name, is_student_verified, university)",
+      "id, title, description, price, images, condition, location, status, created_at, seller_id, category_id, category:categories(name), seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
     )
     .eq("id", id)
     .single();
@@ -75,6 +75,36 @@ export async function createListing(input: {
     images: input.images,
   });
   if (error) throw error;
+}
+
+export async function updateListing(
+  id: string,
+  input: {
+    title: string;
+    description: string;
+    price: number;
+    categoryId: number;
+    condition: "new" | "like_new" | "used";
+    location: string;
+    images: string[];
+  },
+) {
+  const { data, error } = await supabase
+    .from("listings")
+    .update({
+      title: input.title,
+      description: input.description || null,
+      price: input.price,
+      category_id: input.categoryId,
+      condition: input.condition,
+      location: input.location || null,
+      images: input.images,
+    })
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  // RLS menolak senyap jika bukan pemilik: 0 baris dikemas kini
+  if (!data?.length) throw new Error("Could not update this listing");
 }
 
 export type MyProfile = {

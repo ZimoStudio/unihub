@@ -72,7 +72,7 @@ export function ListingCardSkeleton() {
   return (
     <View style={styles.card}>
       <View style={styles.image}>
-        <Skeleton width="100%" height="100%" radius={0} />
+        <Skeleton width="100%" height="100%" radius={theme.radius.md} />
       </View>
       <View style={styles.body}>
         <Skeleton height={14} />
@@ -85,21 +85,16 @@ export function ListingCardSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-    overflow: "hidden",
-    borderRadius: theme.radius.md,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
+  card: { flex: 1 },
   image: {
     width: "100%",
     aspectRatio: 1,
+    borderRadius: theme.radius.md,
     backgroundColor: theme.colors.placeholder,
+    overflow: "hidden",
   },
   noImage: { alignItems: "center", justifyContent: "center" },
-  body: { padding: theme.spacing.md, gap: theme.spacing.xs },
+  body: { paddingTop: theme.spacing.sm, gap: theme.spacing.xs },
   title: {
     minHeight: 36,
     fontFamily: theme.fonts.bodyBold,

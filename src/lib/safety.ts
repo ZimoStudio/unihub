@@ -7,12 +7,36 @@ export type ReportReason =
   | "harassment"
   | "other";
 
-export const REPORT_REASONS: { value: ReportReason; label: string }[] = [
-  { value: "spam", label: "Spam" },
-  { value: "scam", label: "Scam or fraud" },
-  { value: "inappropriate", label: "Inappropriate content" },
-  { value: "harassment", label: "Harassment" },
-  { value: "other", label: "Something else" },
+export const REPORT_REASONS: {
+  value: ReportReason;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "spam",
+    label: "Spam",
+    description: "Repeated, irrelevant or promotional content",
+  },
+  {
+    value: "scam",
+    label: "Scam or fraud",
+    description: "Fake items, payment outside the app, or phishing",
+  },
+  {
+    value: "inappropriate",
+    label: "Inappropriate content",
+    description: "Offensive, explicit or prohibited items",
+  },
+  {
+    value: "harassment",
+    label: "Harassment",
+    description: "Abusive, threatening or unwanted messages",
+  },
+  {
+    value: "other",
+    label: "Something else",
+    description: "Anything not covered above",
+  },
 ];
 
 export type BlockedUser = {

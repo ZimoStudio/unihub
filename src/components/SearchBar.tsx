@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
     height: 48,
     paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radius.full,
+    borderRadius: theme.radius.md,
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,

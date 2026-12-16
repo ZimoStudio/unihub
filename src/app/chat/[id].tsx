@@ -138,6 +138,8 @@ export default function Chat() {
           {other?.is_student_verified && <StudentBadge />}
         </View>
         <SafetyMenu
+          targetAvatarUrl={other?.avatar_url}
+          listingTitle={conv.listing?.title}
           targetUserId={me === conv.buyer_id ? conv.seller_id : conv.buyer_id}
           targetName={other?.full_name}
           listingId={conv.listing?.id}
@@ -196,9 +198,7 @@ export default function Chat() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={[styles.empty, { transform: [{ scaleY: -1 }] }]}>
-              Say hi and ask about the item.
-            </Text>
+            <Text style={styles.empty}>Say hi and ask about the item.</Text>
           }
           renderItem={({ item }) => {
             const mine = item.sender_id === me;

@@ -1,15 +1,21 @@
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
+import { DeleteListingSheet } from "@/components/DeleteListingSheet";
 import { IconButton } from "@/components/IconButton";
+import { MenuRow } from "@/components/MenuRow";
 import { PriceDisplay } from "@/components/PriceDisplay";
 import { SafetyMenu } from "@/components/SafetyMenu";
 import { Skeleton } from "@/components/Skeleton";
 import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
-import { getOrCreateConversation } from "@/lib/chat";
+import {
+  ConversationSummary,
+  fetchConversations,
+  getOrCreateConversation,
+} from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
-import { fetchListing } from "@/lib/listings";
+import { deleteListing, fetchListing, setListingStatus } from "@/lib/listings";
 import { toast } from "@/lib/toast";
 import { ListingDetail } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,6 +26,7 @@ import {
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,10 +46,13 @@ const plural = (n: number, unit: string) =>
 
 function timeAgo(iso: string) {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+
   if (mins < 1) return "just now";
   if (mins < 60) return plural(mins, "minute");
+
   const hours = Math.floor(mins / 60);
   if (hours < 24) return plural(hours, "hour");
+
   return plural(Math.floor(hours / 24), "day");
 }
 
@@ -51,13 +61,22 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
+
   const [item, setItem] = useState<ListingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [index, setIndex] = useState(0);
   const [contacting, setContacting] = useState(false);
+  const [inquiries, setInquiries] = useState<ConversationSummary[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
+  // Ambil maklumat listing.
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+
     fetchListing(id)
       .then(setItem)
       .catch((e) => {
@@ -67,18 +86,33 @@ export default function ListingDetailScreen() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+  // Ambil senarai mesej jika listing ini milik pengguna semasa.
+  useEffect(() => {
+    if (!item || session?.user.id !== item.seller_id) return;
+
+    fetchConversations()
+      .then((all) => setInquiries(all.filter((c) => c.listing?.id === item.id)))
+      .catch(() => {});
+  }, [item?.id, item?.seller_id, session?.user.id]);
+
+  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
+  };
+
+  const isOwner = !!item && session?.user.id === item.seller_id;
 
   const onContact = async () => {
     if (!session || !item) return;
+
     setContacting(true);
+
     try {
       const convId = await getOrCreateConversation(
         item.id,
         item.seller_id,
         session.user.id,
       );
+
       router.push({ pathname: "/chat/[id]", params: { id: convId } });
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
@@ -87,15 +121,47 @@ export default function ListingDetailScreen() {
     }
   };
 
+  const toggleSold = async () => {
+    if (!item || busy) return;
+
+    const next = item.status === "sold" ? "active" : "sold";
+    setBusy(true);
+
+    try {
+      await setListingStatus(item.id, next);
+      setItem({ ...item, status: next });
+      toast.success(next === "sold" ? "Marked as sold" : "Listing reactivated");
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const performDelete = async () => {
+    if (!item || !isOwner) return;
+
+    try {
+      await deleteListing(item.id, item.images);
+      setDeleteOpen(false);
+      toast.success("Listing deleted");
+      router.replace("/seller");
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    }
+  };
+
   if (loading || !item) {
     return (
       <View style={styles.root}>
         <Skeleton width="100%" height={width} radius={0} />
+
         <View style={[styles.section, styles.sections]}>
           <Skeleton height={28} width="35%" />
           <Skeleton height={20} />
           <Skeleton height={20} width="70%" />
         </View>
+
         <SafeAreaView
           edges={["top"]}
           style={styles.topBar}
@@ -112,7 +178,6 @@ export default function ListingDetailScreen() {
     );
   }
 
-  const isOwner = session?.user.id === item.seller_id;
   const unavailable = item.status !== "active";
 
   const details: { label: string; value: string }[] = [
@@ -129,12 +194,12 @@ export default function ListingDetailScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
-        {/* Galeri */}
+        {/* Galeri gambar listing */}
         <View>
           {item.images.length > 0 ? (
             <FlatList
               data={item.images}
-              keyExtractor={(u, i) => `${i}-${u}`}
+              keyExtractor={(uri, i) => `${i}-${uri}`}
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
@@ -177,9 +242,12 @@ export default function ListingDetailScreen() {
               variant="filled"
               onPress={() => router.back()}
             />
+
             {!isOwner && (
               <View style={styles.menuCircle}>
                 <SafetyMenu
+                  targetAvatarUrl={item.seller?.avatar_url}
+                  listingTitle={item.title}
                   targetUserId={item.seller_id}
                   targetName={item.seller?.full_name}
                   listingId={item.id}
@@ -196,6 +264,7 @@ export default function ListingDetailScreen() {
             <PriceDisplay value={item.price} decimals={2} size="lg" />
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.posted}>Posted {timeAgo(item.created_at)}</Text>
+
             {item.status === "sold" && (
               <View style={styles.soldBadge}>
                 <Text style={styles.soldText}>Sold</Text>
@@ -203,20 +272,21 @@ export default function ListingDetailScreen() {
             )}
           </View>
 
-          {/* Butiran */}
+          {/* Butiran listing */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Details</Text>
-            {details.map((d, i) => (
+
+            {details.map((detail, i) => (
               <View
-                key={d.label}
+                key={detail.label}
                 style={[
                   styles.detailRow,
                   i < details.length - 1 && styles.detailDivider,
                 ]}
               >
-                <Text style={styles.detailLabel}>{d.label}</Text>
+                <Text style={styles.detailLabel}>{detail.label}</Text>
                 <Text style={styles.detailValue} numberOfLines={2}>
-                  {d.value}
+                  {detail.value}
                 </Text>
               </View>
             ))}
@@ -230,15 +300,17 @@ export default function ListingDetailScreen() {
             </View>
           )}
 
-          {/* Penjual */}
+          {/* Maklumat penjual */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Seller</Text>
+
             <View style={styles.seller}>
               <Avatar
                 uri={item.seller?.avatar_url}
                 name={item.seller?.full_name}
                 size={48}
               />
+
               <View style={styles.sellerInfo}>
                 <View style={styles.nameRow}>
                   <Text style={styles.sellerName} numberOfLines={1}>
@@ -246,6 +318,7 @@ export default function ListingDetailScreen() {
                   </Text>
                   {item.seller?.is_student_verified && <StudentBadge />}
                 </View>
+
                 {(!item.seller?.is_student_verified ||
                   !!item.seller.university) && (
                   <Text style={styles.sellerMeta}>
@@ -257,13 +330,110 @@ export default function ListingDetailScreen() {
               </View>
             </View>
           </View>
+
+          {/* Bahagian pengurusan untuk pemilik */}
+          {isOwner && (
+            <>
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Manage listing</Text>
+
+                <View style={styles.manage}>
+                  <MenuRow
+                    icon="create-outline"
+                    label="Edit listing"
+                    onPress={() =>
+                      router.push({
+                        pathname: "/sell",
+                        params: { id: item.id },
+                      })
+                    }
+                  />
+
+                  <MenuRow
+                    icon={
+                      item.status === "sold"
+                        ? "refresh-outline"
+                        : "checkmark-done-outline"
+                    }
+                    label={
+                      item.status === "sold"
+                        ? "Reactivate listing"
+                        : "Mark as sold"
+                    }
+                    divider
+                    onPress={toggleSold}
+                  />
+
+                  <MenuRow
+                    icon="trash-outline"
+                    label="Delete listing"
+                    destructive
+                    divider
+                    onPress={() => setDeleteOpen(true)}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>
+                  Messages about this item ({inquiries.length})
+                </Text>
+
+                {inquiries.length === 0 ? (
+                  <Text style={styles.sellerMeta}>
+                    No one has messaged you about this item yet.
+                  </Text>
+                ) : (
+                  inquiries.map((conversation) => (
+                    <Pressable
+                      key={conversation.id}
+                      style={styles.inquiry}
+                      accessibilityRole="button"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/chat/[id]",
+                          params: { id: conversation.id },
+                        })
+                      }
+                    >
+                      <Avatar
+                        uri={conversation.buyer?.avatar_url}
+                        name={conversation.buyer?.full_name}
+                        size={40}
+                      />
+
+                      <View style={styles.sellerInfo}>
+                        <Text style={styles.sellerName} numberOfLines={1}>
+                          {conversation.buyer?.full_name ?? "User"}
+                        </Text>
+                        <Text style={styles.sellerMeta} numberOfLines={1}>
+                          {conversation.last_message}
+                        </Text>
+                      </View>
+
+                      <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={theme.colors.disabled}
+                      />
+                    </Pressable>
+                  ))
+                )}
+              </View>
+            </>
+          )}
         </View>
       </ScrollView>
 
-      {/* Bar bawah */}
+      {/* Bar tindakan di bahagian bawah */}
       <SafeAreaView edges={["bottom"]} style={styles.bottom}>
         {isOwner ? (
-          <Text style={styles.ownerNote}>This is your own listing</Text>
+          <Button
+            title="Edit listing"
+            onPress={() =>
+              router.push({ pathname: "/sell", params: { id: item.id } })
+            }
+          />
         ) : (
           <Button
             title={unavailable ? "No longer available" : "Contact seller"}
@@ -273,12 +443,29 @@ export default function ListingDetailScreen() {
           />
         )}
       </SafeAreaView>
+
+      {/* Delete sheet mesti berada di dalam root, di luar loading return */}
+      {isOwner && (
+        <DeleteListingSheet
+          visible={deleteOpen}
+          onClose={() => setDeleteOpen(false)}
+          listing={{
+            title: item.title,
+            price: item.price,
+            image: item.images[0],
+          }}
+          onConfirm={performDelete}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: theme.colors.background },
+  root: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
   noImage: {
     alignItems: "center",
     justifyContent: "center",
@@ -317,7 +504,9 @@ const styles = StyleSheet.create({
     fontSize: theme.font.xs,
     color: theme.colors.white,
   },
-  sections: { gap: theme.spacing.sm },
+  sections: {
+    gap: theme.spacing.sm,
+  },
   section: {
     gap: theme.spacing.sm,
     padding: theme.spacing.lg,
@@ -379,8 +568,15 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: theme.colors.text,
   },
-  seller: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
-  sellerInfo: { flex: 1, gap: 2 },
+  seller: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+  },
+  sellerInfo: {
+    flex: 1,
+    gap: 2,
+  },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -414,5 +610,17 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     color: theme.colors.textMuted,
     paddingVertical: theme.spacing.md,
+  },
+  manage: {
+    overflow: "hidden",
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+  },
+  inquiry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
   },
 });

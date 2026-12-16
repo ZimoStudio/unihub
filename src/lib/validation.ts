@@ -88,3 +88,11 @@ export const newPasswordSchema = z
 export type ForgotEmailValues = z.infer<typeof forgotEmailSchema>;
 export type ResetCodeValues = z.infer<typeof resetCodeSchema>;
 export type NewPasswordValues = z.infer<typeof newPasswordSchema>;
+
+export const studentCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code"),
+});
+export type StudentCodeValues = z.infer<typeof studentCodeSchema>;

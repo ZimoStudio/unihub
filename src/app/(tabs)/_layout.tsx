@@ -4,7 +4,7 @@ import { useUnreadCount } from "@/hooks/use-unread-count";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { ComponentProps } from "react";
-import { ColorValue, Pressable, StyleSheet, View } from "react-native";
+import { ColorValue } from "react-native";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -70,48 +70,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="sell"
-        options={{
-          title: "Sell",
-          tabBarLabel: () => null,
-          tabBarButton: (props) => (
-            <View style={styles.sellWrap} pointerEvents="box-none">
-              <Pressable
-                onPress={props.onPress}
-                accessibilityRole="button"
-                accessibilityLabel="Sell an item"
-                style={({ pressed }) => [
-                  styles.sellBtn,
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <Ionicons name="add" size={30} color={theme.colors.white} />
-              </Pressable>
-            </View>
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
+          title: "Account",
           tabBarIcon: tabIcon("person", "person-outline"),
         }}
       />
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  sellWrap: { flex: 1, alignItems: "center" },
-  sellBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: theme.radius.full,
-    marginTop: -22,
-    backgroundColor: theme.colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    ...theme.shadow.raised,
-  },
-});

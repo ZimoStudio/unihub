@@ -1,19 +1,27 @@
 import { Button } from "@/components/Button";
 import { ChipSelect } from "@/components/ChipSelect";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
+import { Skeleton } from "@/components/Skeleton";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
-import { Category, createListing, fetchCategories } from "@/lib/listings";
-import { uploadListingImage } from "@/lib/storage";
+import {
+  Category,
+  createListing,
+  fetchCategories,
+  fetchListing,
+  updateListing,
+} from "@/lib/listings";
+import { deleteListingImages, uploadListingImage } from "@/lib/storage";
 import { toast } from "@/lib/toast";
 import { ListingFormValues, listingSchema } from "@/lib/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -26,11 +34,28 @@ const CONDITIONS = [
   { value: "used" as const, label: "Used" },
 ];
 
+const DEFAULT_VALUES: Partial<ListingFormValues> = {
+  title: "",
+  price: "",
+  description: "",
+  categoryId: undefined,
+  condition: "used",
+  location: "",
+};
+
+// remote = sudah ada dalam storage; selain itu fail tempatan yang belum dimuat naik
+type Photo = { uri: string; remote: boolean };
+
 export default function Sell() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = !!id;
   const { session } = useAuth();
   const router = useRouter();
+
   const [categories, setCategories] = useState<Category[]>([]);
-  const [images, setImages] = useState<string[]>([]); // URI tempatan
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [original, setOriginal] = useState<string[]>([]);
+  const [loadingListing, setLoadingListing] = useState(editing);
   const [imageError, setImageError] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
 
@@ -41,14 +66,7 @@ export default function Sell() {
     formState: { errors, isSubmitting },
   } = useForm<ListingFormValues>({
     resolver: zodResolver(listingSchema),
-    defaultValues: {
-      title: "",
-      price: "",
-      description: "",
-      categoryId: undefined,
-      condition: "used",
-      location: "",
-    },
+    defaultValues: DEFAULT_VALUES,
   });
 
   useEffect(() => {
@@ -57,8 +75,40 @@ export default function Sell() {
       .catch((e) => toast.error(getAuthErrorMessage(e)));
   }, []);
 
+  // Mod baru: kosongkan borang. Mod edit: isi daripada listing sedia ada
+  useEffect(() => {
+    if (!id) {
+      reset(DEFAULT_VALUES);
+      setPhotos([]);
+      setOriginal([]);
+      setLoadingListing(false);
+      return;
+    }
+    setLoadingListing(true);
+    fetchListing(id)
+      .then((l) => {
+        if (l.seller_id !== session?.user.id)
+          throw new Error("You can only edit your own listings");
+        reset({
+          title: l.title,
+          price: String(l.price),
+          description: l.description ?? "",
+          categoryId: l.category_id ?? undefined,
+          condition: l.condition,
+          location: l.location ?? "",
+        });
+        setPhotos(l.images.map((uri) => ({ uri, remote: true })));
+        setOriginal(l.images);
+      })
+      .catch((e) => {
+        toast.error(getAuthErrorMessage(e));
+        router.replace("/seller");
+      })
+      .finally(() => setLoadingListing(false));
+  }, [id]);
+
   const pickImages = async () => {
-    const remaining = MAX_IMAGES - images.length;
+    const remaining = MAX_IMAGES - photos.length;
     if (remaining <= 0) {
       toast.info(`Maximum ${MAX_IMAGES} photos allowed`);
       return;
@@ -71,41 +121,57 @@ export default function Sell() {
     });
     if (!result.canceled) {
       setImageError(false);
-      setImages((prev) =>
-        Array.from(
-          new Set([...prev, ...result.assets.map((a) => a.uri)]),
-        ).slice(0, MAX_IMAGES),
-      );
+      setPhotos((prev) => {
+        const known = new Set(prev.map((p) => p.uri));
+        const added = result.assets
+          .map((a) => a.uri)
+          .filter((uri) => !known.has(uri))
+          .map((uri) => ({ uri, remote: false }));
+        return [...prev, ...added].slice(0, MAX_IMAGES);
+      });
     }
   };
 
-  const removeImage = (uri: string) =>
-    setImages((prev) => prev.filter((u) => u !== uri));
+  const removePhoto = (uri: string) =>
+    setPhotos((prev) => prev.filter((p) => p.uri !== uri));
 
   // Gambar pertama ialah muka depan listing
   const makeCover = (uri: string) =>
-    setImages((prev) => [uri, ...prev.filter((u) => u !== uri)]);
+    setPhotos((prev) => {
+      const picked = prev.find((p) => p.uri === uri);
+      return picked ? [picked, ...prev.filter((p) => p.uri !== uri)] : prev;
+    });
+
+  const goBack = () =>
+    editing && id
+      ? router.replace({ pathname: "/listing/[id]", params: { id } })
+      : router.replace("/seller");
 
   const onSubmit = async (values: ListingFormValues) => {
     const userId = session?.user.id;
     if (!userId) return;
 
-    if (images.length === 0) {
+    if (photos.length === 0) {
       setImageError(true);
       toast.error("Add at least one photo");
       return;
     }
 
     try {
+      const toUpload = photos.filter((p) => !p.remote).length;
+      let done = 0;
       const urls: string[] = [];
-      for (let i = 0; i < images.length; i++) {
-        setProgress(`Uploading photo ${i + 1} of ${images.length}`);
-        urls.push(await uploadListingImage(images[i], userId));
+      for (const p of photos) {
+        if (p.remote) {
+          urls.push(p.uri);
+          continue;
+        }
+        done += 1;
+        setProgress(`Uploading photo ${done} of ${toUpload}`);
+        urls.push(await uploadListingImage(p.uri, userId));
       }
 
-      setProgress("Publishing your listing");
-      await createListing({
-        sellerId: userId,
+      const payload = {
         title: values.title,
         description: values.description,
         price: Number(values.price),
@@ -113,12 +179,24 @@ export default function Sell() {
         condition: values.condition,
         location: values.location,
         images: urls,
-      });
+      };
 
-      toast.success("Item successfully listed");
-      reset();
-      setImages([]);
-      router.replace("/");
+      if (editing && id) {
+        setProgress("Saving changes");
+        await updateListing(id, payload);
+        // Padam gambar yang dibuang (kegagalan tak kritikal)
+        const removed = original.filter((u) => !urls.includes(u));
+        if (removed.length) await deleteListingImages(removed).catch(() => {});
+        toast.success("Listing updated");
+        router.replace({ pathname: "/listing/[id]", params: { id } });
+      } else {
+        setProgress("Publishing your listing");
+        await createListing({ sellerId: userId, ...payload });
+        toast.success("Item successfully listed");
+        reset(DEFAULT_VALUES);
+        setPhotos([]);
+        router.replace("/seller");
+      }
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     } finally {
@@ -126,20 +204,40 @@ export default function Sell() {
     }
   };
 
+  const header = (
+    <View style={styles.header}>
+      <IconButton icon="arrow-back" label="Go back" onPress={goBack} />
+      <Text style={styles.heading}>
+        {editing ? "Edit listing" : "Sell an item"}
+      </Text>
+    </View>
+  );
+
+  if (loadingListing) {
+    return (
+      <Screen align="top">
+        {header}
+        <Skeleton height={96} radius={theme.radius.md} />
+        <Skeleton height={72} radius={theme.radius.md} />
+        <Skeleton height={72} radius={theme.radius.md} />
+      </Screen>
+    );
+  }
+
   return (
-    <Screen>
-      <Text style={styles.heading}>Sell an item</Text>
+    <Screen align="top">
+      {header}
 
       {/* Gambar */}
       <View style={styles.section}>
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>Photos</Text>
           <Text style={styles.counter}>
-            {images.length}/{MAX_IMAGES}
+            {photos.length}/{MAX_IMAGES}
           </Text>
         </View>
         <Text style={styles.hint}>
-          {images.length > 1
+          {photos.length > 1
             ? "Tap a photo to make it the cover."
             : "Add up to 5 photos. The first one is the cover."}
         </Text>
@@ -149,23 +247,27 @@ export default function Sell() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.imageRow}
         >
-          {images.map((uri, i) => (
+          {photos.map((p, i) => (
             <Pressable
-              key={uri}
-              onPress={() => makeCover(uri)}
+              key={p.uri}
+              onPress={() => makeCover(p.uri)}
               accessibilityRole="button"
               accessibilityLabel={
                 i === 0 ? "Cover photo" : "Make this photo the cover"
               }
             >
-              <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
+              <Image
+                source={{ uri: p.uri }}
+                style={styles.thumb}
+                contentFit="cover"
+              />
               {i === 0 && (
                 <View style={styles.coverBadge}>
                   <Text style={styles.coverText}>Cover</Text>
                 </View>
               )}
               <Pressable
-                onPress={() => removeImage(uri)}
+                onPress={() => removePhoto(p.uri)}
                 style={styles.remove}
                 hitSlop={10}
                 accessibilityRole="button"
@@ -175,7 +277,7 @@ export default function Sell() {
               </Pressable>
             </Pressable>
           ))}
-          {images.length < MAX_IMAGES && (
+          {photos.length < MAX_IMAGES && (
             <Pressable
               onPress={pickImages}
               style={[styles.thumb, styles.add]}
@@ -297,7 +399,7 @@ export default function Sell() {
 
       <View style={styles.submit}>
         <Button
-          title="List item"
+          title={editing ? "Save changes" : "List item"}
           onPress={handleSubmit(onSubmit)}
           loading={isSubmitting}
         />
@@ -308,6 +410,7 @@ export default function Sell() {
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
   heading: {
     fontFamily: theme.fonts.display,
     fontSize: theme.font.xxl,

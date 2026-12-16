@@ -5,6 +5,7 @@ import { IconButton } from "@/components/IconButton";
 import { Skeleton } from "@/components/Skeleton";
 import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
+import { features } from "@/constants/features";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { fetchMyListings, fetchMyProfile, MyProfile } from "@/lib/listings";
@@ -83,7 +84,7 @@ export default function Profile() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={styles.title}>Profile</Text>
+      <Text style={styles.title}>Account</Text>
       <IconButton
         icon="settings-outline"
         label="Settings"
@@ -179,6 +180,14 @@ export default function Profile() {
             )}
           </View>
 
+          {features.studentVerification && !profile?.is_student_verified && (
+            <Button
+              title="Verify student status"
+              variant="secondary"
+              onPress={() => router.push("/verify-student")}
+            />
+          )}
+
           <Button
             title="Edit profile"
             variant="outline"
@@ -189,16 +198,16 @@ export default function Profile() {
         {/* My listings */}
         <View style={styles.selling}>
           <Pressable
-            onPress={() => router.push("/my-listings")}
+            onPress={() => router.push("/seller")}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.sellingHead,
               pressed && { backgroundColor: theme.colors.placeholder },
             ]}
           >
-            <Text style={styles.sectionTitle}>My listings</Text>
+            <Text style={styles.sectionTitle}>Selling</Text>
             <View style={styles.viewAll}>
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>Seller center</Text>
               <Ionicons
                 name="chevron-forward"
                 size={16}
@@ -212,18 +221,24 @@ export default function Profile() {
               label="Active"
               onPress={() =>
                 router.push({
-                  pathname: "/my-listings",
+                  pathname: "/seller",
                   params: { status: "active" },
                 })
               }
             />
+            <View style={styles.sellingFooter}>
+              <Button
+                title="Post an item"
+                onPress={() => router.push("/sell")}
+              />
+            </View>
             <View style={styles.divider} />
             <Tile
               count={counts.sold}
               label="Sold"
               onPress={() =>
                 router.push({
-                  pathname: "/my-listings",
+                  pathname: "/seller",
                   params: { status: "sold" },
                 })
               }
@@ -302,6 +317,11 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     borderBottomWidth: theme.border.width,
     borderBottomColor: theme.colors.border,
+  },
+  sellingFooter: {
+    padding: theme.spacing.lg,
+    borderTopWidth: theme.border.width,
+    borderTopColor: theme.colors.border,
   },
   sectionTitle: {
     fontFamily: theme.fonts.heading,

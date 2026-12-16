@@ -9,10 +9,10 @@ import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-    deleteListing,
-    fetchMyListings,
-    MyListing,
-    setListingStatus,
+  deleteListing,
+  fetchMyListings,
+  MyListing,
+  setListingStatus,
 } from "@/lib/listings";
 import { toast } from "@/lib/toast";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,12 +20,12 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    Alert,
-    FlatList,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -144,8 +144,9 @@ export default function MyListings() {
             label="Go back"
             onPress={() => router.replace("/profile")}
           />
-          <Text style={styles.title}>My listings</Text>
+          <Text style={styles.title}>Seller center</Text>
         </View>
+        <Button title="Post a new item" onPress={() => router.push("/sell")} />
         <ChipSelect
           label="Filter listings"
           options={[
@@ -235,6 +236,20 @@ export default function MyListings() {
                 <View style={styles.actions}>
                   <View style={styles.action}>
                     <Button
+                      title="Edit"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/sell",
+                          params: { id: item.id },
+                        })
+                      }
+                    />
+                  </View>
+                  <View style={styles.actionWide}>
+                    <Button
                       title={
                         item.status === "sold" ? "Reactivate" : "Mark as sold"
                       }
@@ -244,15 +259,11 @@ export default function MyListings() {
                       onPress={() => toggleSold(item)}
                     />
                   </View>
-                  <View style={styles.action}>
-                    <Button
-                      title="Delete"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onPress={() => confirmDelete(item)}
-                    />
-                  </View>
+                  <IconButton
+                    icon="trash-outline"
+                    label="Delete listing"
+                    onPress={() => confirmDelete(item)}
+                  />
                 </View>
               </View>
             );
@@ -312,4 +323,5 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: theme.fonts.bodyBold, fontSize: theme.font.xs },
   actions: { flexDirection: "row", gap: theme.spacing.sm },
   action: { flex: 1 },
+  actionWide: { flex: 1.6 },
 });

@@ -24,6 +24,7 @@ export type ListingDetail = {
   created_at: string;
   seller_id: string;
   category: { name: string } | null;
+  category_id: number | null;
   seller: {
     full_name: string | null;
     avatar_url: string | null;

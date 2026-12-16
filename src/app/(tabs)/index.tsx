@@ -1,12 +1,20 @@
+import { BrandMark } from "@/components/BrandMark";
 import { CategoryItem } from "@/components/CategoryItem";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { FeatureStrip } from "@/components/FeatureStrip";
 import { ListingCard, ListingCardSkeleton } from "@/components/ListingCard";
-import { Logo } from "@/components/Logo";
+import { BannerSlide, PromoBanner } from "@/components/PromoBanner";
 import { SearchBar } from "@/components/SearchBar";
 import { theme } from "@/constants/appTheme";
+import { features } from "@/constants/features";
 import { getAuthErrorMessage } from "@/lib/errors";
-import { Category, fetchCategories, fetchListings } from "@/lib/listings";
+import {
+  Category,
+  fetchCategories,
+  fetchListings,
+  fetchMyProfile,
+} from "@/lib/listings";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -31,6 +39,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [verified, setVerified] = useState<boolean | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 400);
@@ -41,6 +50,9 @@ export default function Home() {
     fetchCategories()
       .then(setCategories)
       .catch((e) => toast.error(getAuthErrorMessage(e)));
+    fetchMyProfile()
+      .then((p) => setVerified(p.is_student_verified))
+      .catch(() => {});
   }, []);
 
   // Pulang mesej ralat, atau null jika berjaya
@@ -94,10 +106,49 @@ export default function Home() {
     })),
   ];
 
+  const slides: BannerSlide[] = [
+    {
+      id: "sell",
+      title: "Sell your pre-loved items",
+      subtitle: "Turn old textbooks and gadgets into cash.",
+      cta: "Start selling",
+      icon: "pricetags",
+      onPress: () => router.push("/sell"),
+    },
+    ...(features.studentVerification && verified === false
+      ? [
+          {
+            id: "verify",
+            title: "Get your Student badge",
+            subtitle: "Verify your university email so buyers can trust you.",
+            cta: "Verify now",
+            icon: "school" as const,
+            onPress: () => router.push("/verify-student"),
+          },
+        ]
+      : []),
+    {
+      id: "chat",
+      title: "Chat before you buy",
+      subtitle: "Message sellers in the app. Your phone number stays private.",
+      cta: "Open inbox",
+      icon: "chatbubbles",
+      onPress: () => router.push("/inbox"),
+    },
+  ];
+
   const header = (
     <View style={styles.header}>
-      <Logo size={30} />
-      <SearchBar value={search} onChangeText={setSearch} />
+      <View style={styles.topRow}>
+        <BrandMark size={48} />
+        <View style={styles.searchWrap}>
+          <SearchBar
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search textbooks, gadgets..."
+          />
+        </View>
+      </View>
 
       <ScrollView
         horizontal
@@ -116,9 +167,12 @@ export default function Home() {
         ))}
       </ScrollView>
 
+      {!filtered && <PromoBanner slides={slides} />}
+      {!filtered && <FeatureStrip />}
+
       <View style={styles.sectionRow}>
         <Text style={styles.section}>
-          {filtered ? "Results" : "Latest listings"}
+          {filtered ? "Results" : "Fresh listings"}
         </Text>
         {!loading && (
           <Text style={styles.count}>
@@ -191,7 +245,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.sm,
     paddingBottom: theme.spacing.xxl,
   },
-  // Sel 50% tetap: kad ganjil terakhir tak lagi melebar penuh
+  // Sel 50% tetap: kad ganjil terakhir tak melebar penuh
   cell: {
     width: "50%",
     paddingHorizontal: theme.spacing.sm,
@@ -203,8 +257,10 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing.md,
     paddingBottom: theme.spacing.lg,
   },
+  topRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
+  searchWrap: { flex: 1 },
   categoriesScroll: { marginHorizontal: -theme.spacing.sm },
-  categories: { paddingHorizontal: theme.spacing.lg, gap: theme.spacing.md },
+  categories: { paddingHorizontal: theme.spacing.lg, gap: theme.spacing.sm },
   sectionRow: {
     flexDirection: "row",
     alignItems: "baseline",
