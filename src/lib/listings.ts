@@ -9,7 +9,7 @@ export async function fetchListings(opts?: {
   let query = supabase
     .from("listings")
     .select(
-      "id, title, price, images, condition, location, created_at, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
+      "id, title, price, images, condition, location, created_at, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
     )
     .eq("status", "active")
     .order("created_at", { ascending: false })
@@ -167,4 +167,69 @@ export async function updateMyProfile(
     .update(input)
     .eq("id", userId);
   if (error) throw error;
+}
+
+export type SortKey = "newest" | "price_asc" | "price_desc";
+export type Condition = "new" | "like_new" | "used";
+
+export type BrowseFilters = {
+  search?: string;
+  categoryId?: number | null;
+  sort: SortKey;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  conditions: Condition[];
+  location?: string;
+};
+
+export const BROWSE_PAGE_SIZE = 20;
+
+const CARD_SELECT =
+  "id, title, price, images, condition, location, created_at, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)";
+
+// Buang aksara khas supaya tak ganggu corak carian
+const cleanTerm = (s: string) => s.trim().replace(/[%_,()]/g, " ");
+
+export async function browseListings(
+  filters: BrowseFilters,
+  offset: number,
+): Promise<{ items: Listing[]; hasMore: boolean }> {
+  let q = supabase.from("listings").select(CARD_SELECT).eq("status", "active");
+
+  const term = filters.search ? cleanTerm(filters.search) : "";
+  if (term) q = q.ilike("title", `%${term}%`);
+  if (filters.categoryId) q = q.eq("category_id", filters.categoryId);
+  if (filters.minPrice != null) q = q.gte("price", filters.minPrice);
+  if (filters.maxPrice != null) q = q.lte("price", filters.maxPrice);
+  if (filters.conditions.length) q = q.in("condition", filters.conditions);
+  const loc = filters.location ? cleanTerm(filters.location) : "";
+  if (loc) q = q.ilike("location", `%${loc}%`);
+
+  if (filters.sort === "price_asc") q = q.order("price", { ascending: true });
+  else if (filters.sort === "price_desc") q = q.order("price", { ascending: false });
+  else q = q.order("created_at", { ascending: false });
+  q = q.order("id", { ascending: true }); // susunan stabil untuk pagination
+
+  // Ambil satu baris lebih untuk tahu sama ada ada halaman seterusnya
+  const { data, error } = await q.range(offset, offset + BROWSE_PAGE_SIZE);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as Listing[];
+  return { items: rows.slice(0, BROWSE_PAGE_SIZE), hasMore: rows.length > BROWSE_PAGE_SIZE };
+}
+
+export async function fetchCategoryCounts(): Promise<Record<number, number>> {
+  const { data, error } = await supabase.rpc("category_counts");
+  if (error) throw error;
+  const out: Record<number, number> = {};
+  for (const r of data ?? []) out[Number(r.category_id)] = Number(r.total);
+  return out;
+}
+
+export async function fetchLocationSuggestions(): Promise<{ location: string; total: number }[]> {
+  const { data, error } = await supabase.rpc("listing_locations");
+  if (error) throw error;
+  return (data ?? []).map((r: { location: string; total: number }) => ({
+    location: r.location,
+    total: Number(r.total),
+  }));
 }

@@ -56,6 +56,20 @@ export default function TabsLayout() {
         options={{ title: "Home", tabBarIcon: tabIcon("home", "home-outline") }}
       />
       <Tabs.Screen
+        name="categories"
+        options={{
+          title: "Categories",
+          tabBarIcon: tabIcon("grid", "grid-outline"),
+        }}
+      />
+      <Tabs.Screen
+        name="wishlist"
+        options={{
+          title: "Wishlist",
+          tabBarIcon: tabIcon("heart", "heart-outline"),
+        }}
+      />
+      <Tabs.Screen
         name="inbox"
         options={{
           title: "Inbox",

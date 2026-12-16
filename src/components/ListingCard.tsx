@@ -6,6 +6,7 @@ import { Listing } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FavoriteButton } from "./FavoriteButton";
 
 const CONDITION = {
   new: "New",
@@ -40,12 +41,30 @@ export function ListingCard({
           transition={150}
         />
       ) : (
-        <View style={[styles.image, styles.noImage]}>
-          <Ionicons
-            name="image-outline"
-            size={28}
-            color={theme.colors.disabled}
-          />
+        <View>
+          {cover ? (
+            <Image
+              source={{ uri: cover }}
+              style={styles.image}
+              contentFit="cover"
+              transition={150}
+            />
+          ) : (
+            <View style={[styles.image, styles.noImage]}>
+              <Ionicons
+                name="image-outline"
+                size={28}
+                color={theme.colors.disabled}
+              />
+            </View>
+          )}
+          <View style={styles.heart}>
+            <FavoriteButton
+              listingId={item.id}
+              sellerId={item.seller_id}
+              size={34}
+            />
+          </View>
         </View>
       )}
 
@@ -113,5 +132,10 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     fontSize: theme.font.xs,
     color: theme.colors.textMuted,
+  },
+  heart: {
+    position: "absolute",
+    top: theme.spacing.sm,
+    right: theme.spacing.sm,
   },
 });

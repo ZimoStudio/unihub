@@ -1,6 +1,7 @@
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { DeleteListingSheet } from "@/components/DeleteListingSheet";
+import { FavoriteButton } from "@/components/FavoriteButton";
 import { IconButton } from "@/components/IconButton";
 import { MenuRow } from "@/components/MenuRow";
 import { PriceDisplay } from "@/components/PriceDisplay";
@@ -9,6 +10,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
+import { useSaved } from "@/context/SavedContext";
 import {
   ConversationSummary,
   fetchConversations,
@@ -61,6 +63,7 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
+  const { cartIds, toggleCart } = useSaved();
 
   const [item, setItem] = useState<ListingDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -179,6 +182,7 @@ export default function ListingDetailScreen() {
   }
 
   const unavailable = item.status !== "active";
+  const inCart = cartIds.has(item.id);
 
   const details: { label: string; value: string }[] = [
     { label: "Condition", value: CONDITION_LABEL[item.condition] },
@@ -244,15 +248,22 @@ export default function ListingDetailScreen() {
             />
 
             {!isOwner && (
-              <View style={styles.menuCircle}>
-                <SafetyMenu
-                  targetAvatarUrl={item.seller?.avatar_url}
-                  listingTitle={item.title}
-                  targetUserId={item.seller_id}
-                  targetName={item.seller?.full_name}
+              <View style={styles.topActions}>
+                <FavoriteButton
                   listingId={item.id}
-                  onBlocked={() => router.back()}
+                  sellerId={item.seller_id}
+                  size={44}
                 />
+                <View style={styles.menuCircle}>
+                  <SafetyMenu
+                    targetUserId={item.seller_id}
+                    targetName={item.seller?.full_name}
+                    targetAvatarUrl={item.seller?.avatar_url}
+                    listingId={item.id}
+                    listingTitle={item.title}
+                    onBlocked={() => router.back()}
+                  />
+                </View>
               </View>
             )}
           </SafeAreaView>
@@ -435,12 +446,30 @@ export default function ListingDetailScreen() {
             }
           />
         ) : (
-          <Button
-            title={unavailable ? "No longer available" : "Contact seller"}
-            loading={contacting}
-            disabled={unavailable}
-            onPress={onContact}
-          />
+          <View style={styles.actions}>
+            <View style={styles.actionHalf}>
+              <Button
+                title={inCart ? "View cart" : "Add to cart"}
+                variant="outline"
+                disabled={unavailable}
+                onPress={async () => {
+                  if (inCart) {
+                    router.push("/cart");
+                  } else if (await toggleCart(item.id)) {
+                    toast.success("Added to cart");
+                  }
+                }}
+              />
+            </View>
+            <View style={styles.actionHalf}>
+              <Button
+                title={unavailable ? "Unavailable" : "Contact seller"}
+                loading={contacting}
+                disabled={unavailable}
+                onPress={onContact}
+              />
+            </View>
+          </View>
         )}
       </SafeAreaView>
 
@@ -623,4 +652,7 @@ const styles = StyleSheet.create({
     gap: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
   },
+  topActions: { flexDirection: "row", gap: theme.spacing.sm },
+  actions: { flexDirection: "row", gap: theme.spacing.md },
+  actionHalf: { flex: 1 },
 });

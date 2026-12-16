@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/BrandMark";
+import { CartButton } from "@/components/CartButton";
 import { CategoryItem } from "@/components/CategoryItem";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -19,7 +20,14 @@ import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Row = Listing | { id: string; skeleton: true };
@@ -148,6 +156,7 @@ export default function Home() {
             placeholder="Search textbooks, gadgets..."
           />
         </View>
+        <CartButton />
       </View>
 
       <ScrollView
@@ -174,11 +183,21 @@ export default function Home() {
         <Text style={styles.section}>
           {filtered ? "Results" : "Fresh listings"}
         </Text>
-        {!loading && (
-          <Text style={styles.count}>
-            {items.length} {items.length === 1 ? "item" : "items"}
-          </Text>
-        )}
+        <View style={styles.sectionRight}>
+          {!loading && (
+            <Text style={styles.count}>
+              {items.length} {items.length === 1 ? "item" : "items"}
+            </Text>
+          )}
+          {!filtered && (
+            <Pressable
+              onPress={() => router.push("/browse" as never)}
+              hitSlop={8}
+            >
+              <Text style={styles.viewAll}>View all</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -275,5 +294,15 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     fontSize: theme.font.sm,
     color: theme.colors.textMuted,
+  },
+  sectionRight: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: theme.spacing.md,
+  },
+  viewAll: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.primary,
   },
 });

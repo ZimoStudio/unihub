@@ -6,12 +6,14 @@ type Props = {
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
+  onSubmit?: () => void;
 };
 
 export function SearchBar({
   value,
   onChangeText,
   placeholder = "Search items",
+  onSubmit,
 }: Props) {
   return (
     <View style={styles.box}>
@@ -29,6 +31,7 @@ export function SearchBar({
         returnKeyType="search"
         autoCorrect={false}
         accessibilityLabel="Search items"
+        onSubmitEditing={onSubmit}
       />
       {!!value && (
         <Pressable

@@ -3,6 +3,7 @@ export type Listing = {
   title: string;
   price: number;
   images: string[];
+  seller_id: string;
   condition: "new" | "like_new" | "used";
   location: string | null;
   created_at: string;

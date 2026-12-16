@@ -1,4 +1,5 @@
 import { theme } from "@/constants/appTheme";
+import { resolveCategoryIcon } from "@/lib/category-icon";
 import { Ionicons } from "@expo/vector-icons";
 import { ComponentProps } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
@@ -12,24 +13,6 @@ type Props = {
   onPress: () => void;
 };
 
-const KEYWORDS: [RegExp, IconName][] = [
-  [/book|text|study|note/i, "book-outline"],
-  [/electronic|gadget|phone|laptop|tech/i, "phone-portrait-outline"],
-  [/fashion|cloth|wear|shoe/i, "shirt-outline"],
-  [/furniture|home|hostel|room|kitchen/i, "bed-outline"],
-  [/sport|fitness|gym/i, "basketball-outline"],
-  [/stationer|office|art/i, "pencil-outline"],
-  [/food|snack|drink/i, "fast-food-outline"],
-  [/vehicle|bike|motor|car/i, "bicycle-outline"],
-  [/ticket|event/i, "ticket-outline"],
-  [/service/i, "construct-outline"],
-];
-
-function resolveIcon(label: string, icon?: string | null): IconName {
-  if (icon && icon in Ionicons.glyphMap) return icon as IconName;
-  return KEYWORDS.find(([re]) => re.test(label))?.[1] ?? "pricetag-outline";
-}
-
 export function CategoryItem({ label, icon, active, onPress }: Props) {
   return (
     <Pressable
@@ -39,7 +22,7 @@ export function CategoryItem({ label, icon, active, onPress }: Props) {
       style={[styles.tile, active && styles.tileActive]}
     >
       <Ionicons
-        name={resolveIcon(label, icon)}
+        name={resolveCategoryIcon(label, icon)}
         size={24}
         color={active ? theme.colors.primary : theme.colors.text}
       />

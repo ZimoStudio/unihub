@@ -1,6 +1,7 @@
 import { toastConfig } from "@/components/AppToast";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { OnboardingProvider, useOnboarding } from "@/context/OnboardingContext";
+import { SavedProvider } from "@/context/SavedContext";
 import {
   BricolageGrotesque_700Bold,
   BricolageGrotesque_800ExtraBold,
@@ -66,9 +67,11 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <OnboardingProvider>
-        <StatusBar style="dark" />
-        <RootGuard />
-        <Toast config={toastConfig} />
+        <SavedProvider>
+          <StatusBar style="dark" />
+          <RootGuard />
+          <Toast config={toastConfig} />
+        </SavedProvider>
       </OnboardingProvider>
     </AuthProvider>
   );
