@@ -6,11 +6,13 @@ import { AppState } from "react-native";
 type AuthContextType = {
   session: Session | null;
   loading: boolean;
+  isPasswordRecovery: boolean;
 };
 
 const AuthContext = createContext<AuthContextType>({
   session: null,
   loading: true,
+  isPasswordRecovery: false,
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -18,22 +20,29 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   useEffect(() => {
-    // 1. Ambil session yang tersimpan dalam telefon masa app dibuka
+    let mounted = true;
+
     supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
       setSession(data.session);
       setLoading(false);
     });
 
-    // 2. Dengar perubahan: login, logout, token refresh
     const { data: sub } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
+      (event, newSession) => {
         setSession(newSession);
+
+        if (event === "PASSWORD_RECOVERY") {
+          setIsPasswordRecovery(true);
+        } else if (event === "SIGNED_OUT") {
+          setIsPasswordRecovery(false);
+        }
       },
     );
 
-    // 3. Auto-refresh token bila app aktif, berhenti bila di background
     const appStateSub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         supabase.auth.startAutoRefresh();
@@ -43,13 +52,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      mounted = false;
       sub.subscription.unsubscribe();
       appStateSub.remove();
     };
   }, []);
 
   return (
-    <AuthContext.Provider value={{ session, loading }}>
+    <AuthContext.Provider value={{ session, loading, isPasswordRecovery }}>
       {children}
     </AuthContext.Provider>
   );
