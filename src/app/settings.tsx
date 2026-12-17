@@ -27,22 +27,27 @@ export default function Settings() {
           <Text style={styles.title}>Settings</Text>
         </View>
 
+        <Text style={styles.group}>Account</Text>
+        <View style={styles.card}>
+          <MenuRow
+            icon="school-outline"
+            label="Student Verification"
+            onPress={() => router.push("/student-verification-settings")}
+          />
+          <MenuRow
+            icon="log-out-outline"
+            label="Log out"
+            destructive
+            onPress={() => setLogoutOpen(true)}
+          />
+        </View>
+
         <Text style={styles.group}>Privacy and safety</Text>
         <View style={styles.card}>
           <MenuRow
             icon="ban-outline"
             label="Blocked users"
             onPress={() => router.push("/blocked-users")}
-          />
-        </View>
-
-        <Text style={styles.group}>Account</Text>
-        <View style={styles.card}>
-          <MenuRow
-            icon="log-out-outline"
-            label="Log out"
-            destructive
-            onPress={() => setLogoutOpen(true)}
           />
         </View>
       </ScrollView>
