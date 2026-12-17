@@ -291,13 +291,11 @@ export default function ForgotPassword() {
 
   return (
     <Screen>
-      {step !== "password" && (
-        <IconButton
-          icon="arrow-back"
-          label="Back to login"
-          onPress={handleBack}
-        />
-      )}
+      <IconButton
+        icon="arrow-back"
+        label="Back to login"
+        onPress={handleBack}
+      />
 
       {step === "email" && (
         <EmailStep
