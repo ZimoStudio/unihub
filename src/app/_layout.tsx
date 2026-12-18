@@ -20,7 +20,7 @@ import Toast from "react-native-toast-message";
 SplashScreen.preventAutoHideAsync();
 
 function RootGuard() {
-  const { session, loading, isPasswordRecovery } = useAuth();
+  const { session, loading } = useAuth();
   const { seen, ready } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
@@ -39,29 +39,16 @@ function RootGuard() {
     const inAuth = segments[0] === "(auth)";
     const inOnboarding = segments[0] === "onboarding";
 
-    const inRecovery =
-      inAuth && (segments as string[])[1] === "forgot-password";
-
-    // Recovery session bukan login biasa
-    if (session && isPasswordRecovery) {
-      // Benarkan pengguna berada dalam auth group,
-      // termasuk halaman Login semasa membatalkan recovery.
-      if (!inAuth) {
-        router.replace("/forgot-password");
-      }
-      return;
-    }
-
+    // Semasa recovery, useAuth() memulangkan session null, jadi pengguna dilayan sebagai
+    // belum log masuk dan kekal dalam (auth). Tiada peraturan recovery khas diperlukan.
     if (session) {
-      if (inAuth || inOnboarding) {
-        router.replace("/");
-      }
+      if (inAuth || inOnboarding) router.replace("/");
     } else if (!seen) {
       if (!inOnboarding) router.replace("/onboarding");
-    } else {
-      if (!inAuth) router.replace("/login");
+    } else if (!inAuth) {
+      router.replace("/login");
     }
-  }, [appReady, session, isPasswordRecovery, seen, segments]);
+  }, [appReady, session, seen, segments]);
 
   useEffect(() => {
     if (appReady) SplashScreen.hideAsync();

@@ -54,10 +54,8 @@ export async function updatePassword(password: string) {
   if (error) throw error;
 }
 
+// Tidak melempar ralat: signOut tempatan membuang session tempatan walaupun panggilan
+// rangkaian gagal (auth-js 2.118), jadi pemanggil boleh terus bergerak.
 export async function cancelPasswordRecovery() {
-  const { error } = await supabase.auth.signOut({
-    scope: "local",
-  });
-
-  if (error) throw error;
+  await supabase.auth.signOut({ scope: "local" });
 }

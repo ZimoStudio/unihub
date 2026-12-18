@@ -18,7 +18,7 @@ const AuthContext = createContext<AuthContextType>({
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [rawSession, setRawSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
@@ -27,18 +27,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
-      setSession(data.session);
+      setRawSession(data.session);
       setLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange(
       (event, newSession) => {
-        setSession(newSession);
-
         if (event === "PASSWORD_RECOVERY") {
+          // Bendera dahulu, kemudian session: tiada saat session wujud tanpa bendera
           setIsPasswordRecovery(true);
+          setRawSession(newSession);
         } else if (event === "SIGNED_OUT") {
+          // Session dahulu, kemudian bendera: tiada saat bendera padam tapi session masih ada
+          setRawSession(null);
           setIsPasswordRecovery(false);
+        } else {
+          // Pada React Native, SIGNED_IN semasa recovery hanya datang daripada log masuk
+          // sebenar, jadi ia menamatkan recovery
+          if (event === "SIGNED_IN") setIsPasswordRecovery(false);
+          setRawSession(newSession);
         }
       },
     );
@@ -57,6 +64,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       appStateSub.remove();
     };
   }, []);
+
+  // Semasa recovery, aplikasi melihat pengguna sebagai belum log masuk
+  const session = isPasswordRecovery ? null : rawSession;
 
   return (
     <AuthContext.Provider value={{ session, loading, isPasswordRecovery }}>

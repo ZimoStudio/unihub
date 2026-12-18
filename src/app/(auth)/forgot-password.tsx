@@ -3,6 +3,7 @@ import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
+import { useAuth } from "@/context/AuthContext";
 import {
   cancelPasswordRecovery,
   resetPassword,
@@ -203,8 +204,7 @@ function CodeStep({
   );
 }
 
-function PasswordStep() {
-  const router = useRouter();
+function PasswordStep({ onDone }: { onDone: () => void }) {
   const {
     control,
     handleSubmit,
@@ -217,11 +217,9 @@ function PasswordStep() {
   const onSubmit = async ({ password }: NewPasswordValues) => {
     try {
       await updatePassword(password);
-
       await cancelPasswordRecovery();
-
       toast.success("Password updated. Please log in again.");
-      router.replace("/login");
+      onDone();
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     }
@@ -273,20 +271,29 @@ function PasswordStep() {
 
 export default function ForgotPassword() {
   const router = useRouter();
+  const { isPasswordRecovery } = useAuth();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
 
-  const handleBack = async () => {
-    if (step !== "email") {
-      try {
-        await cancelPasswordRecovery();
-      } catch (e) {
-        toast.error(getAuthErrorMessage(e));
-        return;
-      }
-    }
+  // Rujukan terkini supaya pembersihan semasa unmount nampak keadaan sebenar
+  const recoveryRef = useRef(isPasswordRecovery);
+  useEffect(() => {
+    recoveryRef.current = isPasswordRecovery;
+  }, [isPasswordRecovery]);
 
-    router.replace("/login");
+  // Sebarang cara keluar (butang Back sistem, gesel, butang skrin) menamatkan recovery
+  useEffect(() => {
+    return () => {
+      if (recoveryRef.current) void cancelPasswordRecovery();
+    };
+  }, []);
+
+  const goToLogin = () =>
+    router.canGoBack() ? router.back() : router.replace("/login");
+
+  const handleBack = async () => {
+    if (isPasswordRecovery) await cancelPasswordRecovery();
+    goToLogin();
   };
 
   return (
@@ -308,7 +315,7 @@ export default function ForgotPassword() {
       {step === "code" && (
         <CodeStep email={email} onVerified={() => setStep("password")} />
       )}
-      {step === "password" && <PasswordStep />}
+      {step === "password" && <PasswordStep onDone={goToLogin} />}
     </Screen>
   );
 }

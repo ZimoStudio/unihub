@@ -5,22 +5,23 @@ import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-    requestStudentOtp,
-    StudentApiError,
-    verifyStudentOtp,
+  requestStudentOtp,
+  StudentApiError,
+  verifyStudentOtp,
 } from "@/lib/student";
 import { toast } from "@/lib/toast";
 import {
-    forgotEmailSchema,
-    ForgotEmailValues,
-    studentCodeSchema,
-    StudentCodeValues,
+  forgotEmailSchema,
+  ForgotEmailValues,
+  studentCodeSchema,
+  StudentCodeValues,
 } from "@/lib/validation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import type React from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 const messageOf = (e: unknown) =>
   e instanceof StudentApiError ? e.message : getAuthErrorMessage(e);
@@ -37,8 +38,9 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
 
   const onSubmit = async ({ email }: ForgotEmailValues) => {
     try {
-      await requestStudentOtp(email.trim().toLowerCase());
-      onSent(email.trim().toLowerCase());
+      const normalizedEmail = email.trim().toLowerCase();
+      await requestStudentOtp(normalizedEmail);
+      onSent(normalizedEmail);
     } catch (e) {
       toast.error(messageOf(e));
     }
@@ -46,6 +48,11 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
 
   return (
     <>
+      <Text style={styles.hint}>
+        Verified students get a Student badge on their profile and listings. We
+        will email you a code to confirm your university email.
+      </Text>
+
       <Controller
         control={control}
         name="email"
@@ -63,6 +70,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
           />
         )}
       />
+
       <Button
         title="Send code"
         onPress={handleSubmit(onSubmit)}
@@ -82,19 +90,27 @@ function CodeStep({
   onChangeEmail: () => void;
 }) {
   const [cooldown, setCooldown] = useState(60);
+  const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+
   const {
     control,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    setValue,
+    watch,
+    formState: { isSubmitting },
   } = useForm<StudentCodeValues>({
     resolver: zodResolver(studentCodeSchema),
     defaultValues: { code: "" },
   });
 
+  const code = watch("code") || "";
+
   useEffect(() => {
     if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
+
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+
+    return () => clearTimeout(timer);
   }, [cooldown]);
 
   const onSubmit = async ({ code }: StudentCodeValues) => {
@@ -109,6 +125,7 @@ function CodeStep({
   const resend = async () => {
     try {
       await requestStudentOtp(email);
+      setValue("code", "");
       setCooldown(60);
       toast.success("New code sent");
     } catch (e) {
@@ -118,35 +135,67 @@ function CodeStep({
 
   return (
     <>
-      <Text style={styles.hint}>We sent a 6-digit code to {email}.</Text>
+      <Text style={styles.heading}>Enter the code</Text>
+
+      <Text style={styles.hint}>
+        We've sent a 6-digit verification code to {email}
+      </Text>
+
       <Controller
         control={control}
         name="code"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Code"
-            placeholder="123456"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.code?.message}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            maxLength={6}
-          />
+        render={({ field: { onChange } }) => (
+          <View style={styles.otpContainer}>
+            <Pressable
+              style={styles.otpBoxes}
+              onPress={() => inputRef.current?.focus()}
+            >
+              {Array.from({ length: 6 }).map((_, index) => (
+                <View
+                  key={index}
+                  style={[
+                    styles.otpBox,
+                    index === code.length && styles.otpBoxActive,
+                    code[index] && styles.otpBoxFilled,
+                  ]}
+                >
+                  <Text style={styles.otpDigit}>{code[index] || ""}</Text>
+                </View>
+              ))}
+            </Pressable>
+
+            <TextInput
+              ref={inputRef}
+              value={code}
+              onChangeText={(value) => {
+                onChange(value.replace(/\D/g, "").slice(0, 6));
+              }}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              maxLength={6}
+              style={styles.otpHiddenInput}
+              caretHidden
+              autoFocus
+            />
+          </View>
         )}
       />
+
       <Button
-        title="Verify"
+        title="Verify code"
         onPress={handleSubmit(onSubmit)}
         loading={isSubmitting}
+        disabled={code.length !== 6}
       />
+
       <View style={styles.links}>
         <Pressable onPress={resend} disabled={cooldown > 0} hitSlop={8}>
           <Text style={[styles.link, cooldown > 0 && { opacity: 0.4 }]}>
             {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
           </Text>
         </Pressable>
+
         <Pressable onPress={onChangeEmail} hitSlop={8}>
           <Text style={styles.link}>Use a different email</Text>
         </Pressable>
@@ -167,15 +216,9 @@ export default function VerifyStudent() {
           label="Go back"
           onPress={() => router.replace("/profile")}
         />
+
         <Text style={styles.title}>Verify student status</Text>
       </View>
-
-      {email === null && (
-        <Text style={styles.hint}>
-          Verified students get a Student badge on their profile and listings.
-          We will email you a code to confirm your university email.
-        </Text>
-      )}
 
       {email === null ? (
         <EmailStep onSent={setEmail} />
@@ -194,23 +237,88 @@ export default function VerifyStudent() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+  },
+
   title: {
     flexShrink: 1,
     fontFamily: theme.fonts.display,
     fontSize: theme.font.xxl,
     color: theme.colors.text,
   },
+
+  heading: {
+    fontFamily: theme.fonts.display,
+    fontSize: theme.font.xxl,
+    lineHeight: 34,
+    color: theme.colors.text,
+  },
+
   hint: {
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.md,
+    fontSize: theme.font.sm,
     lineHeight: 24,
     color: theme.colors.textMuted,
   },
-  links: { gap: theme.spacing.md, alignItems: "center" },
+
+  links: {
+    gap: theme.spacing.md,
+    alignItems: "center",
+  },
+
   link: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.sm,
     color: theme.colors.primary,
+  },
+
+  otpContainer: {
+    width: "100%",
+    position: "relative",
+    marginVertical: 24,
+  },
+
+  otpBoxes: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+  },
+
+  otpBox: {
+    flex: 1,
+    height: 58,
+    maxWidth: 52,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  otpBoxActive: {
+    borderWidth: 2,
+    borderColor: theme.colors.primary,
+  },
+
+  otpBoxFilled: {
+    backgroundColor: theme.colors.surface,
+  },
+
+  otpDigit: {
+    fontFamily: theme.fonts.display,
+    fontSize: 24,
+    color: theme.colors.text,
+  },
+
+  otpHiddenInput: {
+    position: "absolute",
+    width: "100%",
+    height: 58,
+    opacity: 0.01,
+    color: "transparent",
   },
 });

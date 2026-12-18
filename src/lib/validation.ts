@@ -73,7 +73,7 @@ export const resetCodeSchema = z.object({
   code: z
     .string()
     .trim()
-    .regex(/^\d{6,8}$/, "Enter the code from your email"),
+    .regex(/^\d{6}$/, "Enter the 6-digit code"),
 });
 export const newPasswordSchema = z
   .object({
