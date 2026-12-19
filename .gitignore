@@ -42,3 +42,4 @@ example
 # generated native folders
 /ios
 /android
+unihub-5e0ed-firebase-adminsdk-*.json

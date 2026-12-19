@@ -1,0 +1,914 @@
+import { theme } from "@/constants/appTheme";
+import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/lib/supabase";
+import { Ionicons } from "@expo/vector-icons";
+import { Redirect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+type ReportStatus = "open" | "reviewing" | "resolved" | "rejected";
+type TransactionAction = "none" | "disputed" | "needs_review" | "expired";
+
+type TransactionReport = {
+  id: string;
+  transaction_id: string;
+  reporter_id: string;
+  category: string;
+  details: string;
+  status: ReportStatus;
+  resolution: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+};
+
+const FILTERS = ["all", "open", "reviewing", "resolved", "rejected"] as const;
+
+const STATUS_CONFIG: Record<
+  ReportStatus,
+  { label: string; color: string; background: string }
+> = {
+  open: {
+    label: "Open",
+    color: "#A15C00",
+    background: "#FFF3D6",
+  },
+  reviewing: {
+    label: "Reviewing",
+    color: theme.colors.primary,
+    background: theme.colors.primarySoft,
+  },
+  resolved: {
+    label: "Resolved",
+    color: theme.colors.success,
+    background: theme.colors.successSoft,
+  },
+  rejected: {
+    label: "Rejected",
+    color: theme.colors.danger,
+    background: theme.colors.dangerSoft,
+  },
+};
+
+const TRANSACTION_OPTIONS: {
+  value: TransactionAction;
+  label: string;
+}[] = [
+  { value: "none", label: "No change" },
+  { value: "disputed", label: "Disputed" },
+  { value: "needs_review", label: "Needs review" },
+  { value: "expired", label: "Expired" },
+];
+
+export default function AdminReportsScreen() {
+  const { isAdmin, loading: authLoading } = useAuth();
+
+  const [reports, setReports] = useState<TransactionReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
+  const [selectedReport, setSelectedReport] = useState<string | null>(null);
+  const [resolution, setResolution] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [transactionStatus, setTransactionStatus] =
+    useState<TransactionAction>("none");
+
+  const loadReports = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("transaction_reports")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      Alert.alert("Unable to load reports", error.message);
+      return;
+    }
+
+    setReports((data ?? []) as TransactionReport[]);
+  }, []);
+
+  useEffect(() => {
+    if (authLoading || !isAdmin) return;
+
+    const load = async () => {
+      setLoading(true);
+      await loadReports();
+      setLoading(false);
+    };
+
+    void load();
+  }, [authLoading, isAdmin, loadReports]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadReports();
+    setRefreshing(false);
+  };
+
+  const updateReport = async (
+    reportId: string,
+    status: "reviewing" | "resolved" | "rejected",
+  ) => {
+    const cleanResolution = resolution.trim();
+
+    if (!cleanResolution) {
+      Alert.alert(
+        "Resolution required",
+        "Please enter an admin note before continuing.",
+      );
+      return;
+    }
+
+    setSaving(true);
+
+    const { error } = await supabase.rpc("admin_resolve_transaction_report", {
+      p_report_id: reportId,
+      p_report_status: status,
+      p_resolution: cleanResolution,
+      p_transaction_status:
+        status === "reviewing" || transactionStatus === "none"
+          ? null
+          : transactionStatus,
+    });
+
+    setSaving(false);
+
+    if (error) {
+      Alert.alert("Update failed", error.message);
+      return;
+    }
+
+    Alert.alert("Success", "Report has been updated successfully.");
+
+    setSelectedReport(null);
+    setResolution("");
+    setTransactionStatus("none");
+
+    await loadReports();
+  };
+
+  if (authLoading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
+
+  if (!isAdmin) {
+    return <Redirect href="/" />;
+  }
+
+  const filteredReports =
+    filter === "all"
+      ? reports
+      : reports.filter((report) => report.status === filter);
+
+  const openCount = reports.filter((r) => r.status === "open").length;
+  const reviewingCount = reports.filter((r) => r.status === "reviewing").length;
+  const resolvedCount = reports.filter((r) => r.status === "resolved").length;
+  const rejectedCount = reports.filter((r) => r.status === "rejected").length;
+
+  const renderReport = ({ item }: { item: TransactionReport }) => {
+    const isSelected = selectedReport === item.id;
+    const status = STATUS_CONFIG[item.status];
+
+    return (
+      <View style={styles.reportCard}>
+        <View style={styles.reportTop}>
+          <View style={styles.categoryIcon}>
+            <Ionicons
+              name="document-text-outline"
+              size={20}
+              color={theme.colors.primary}
+            />
+          </View>
+
+          <View style={styles.reportHeading}>
+            <Text style={styles.category}>
+              {item.category.replace("_", " ").toUpperCase()}
+            </Text>
+            <Text style={styles.reportDate}>
+              {new Date(item.created_at).toLocaleDateString()}
+            </Text>
+          </View>
+
+          <View
+            style={[styles.statusBadge, { backgroundColor: status.background }]}
+          >
+            <Text style={[styles.statusText, { color: status.color }]}>
+              {status.label}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.detailsHeading}>Report details</Text>
+        <Text style={styles.details} numberOfLines={isSelected ? undefined : 3}>
+          {item.details}
+        </Text>
+
+        <View style={styles.metadata}>
+          <View style={styles.metadataRow}>
+            <Ionicons
+              name="receipt-outline"
+              size={15}
+              color={theme.colors.textMuted}
+            />
+            <Text style={styles.metadataText}>
+              Transaction: {item.transaction_id.slice(0, 8)}...
+            </Text>
+          </View>
+
+          <View style={styles.metadataRow}>
+            <Ionicons
+              name="person-outline"
+              size={15}
+              color={theme.colors.textMuted}
+            />
+            <Text style={styles.metadataText}>
+              Reporter: {item.reporter_id.slice(0, 8)}...
+            </Text>
+          </View>
+        </View>
+
+        {item.resolution ? (
+          <View style={styles.previousResolution}>
+            <Text style={styles.resolutionTitle}>Admin note</Text>
+            <Text style={styles.resolutionText}>{item.resolution}</Text>
+          </View>
+        ) : null}
+
+        {item.status !== "resolved" && item.status !== "rejected" && (
+          <>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={[
+                styles.manageButton,
+                isSelected && styles.manageButtonActive,
+              ]}
+              onPress={() => {
+                setSelectedReport(isSelected ? null : item.id);
+                setResolution("");
+                setTransactionStatus("none");
+              }}
+            >
+              <Text style={styles.manageButtonText}>
+                {isSelected ? "Hide Actions" : "View Actions"}
+              </Text>
+
+              <Ionicons
+                name={isSelected ? "chevron-up" : "chevron-down"}
+                size={19}
+                color={theme.colors.white}
+              />
+            </TouchableOpacity>
+
+            {isSelected && (
+              <View style={styles.actionPanel}>
+                <Text style={styles.panelTitle}>Admin actions</Text>
+                <Text style={styles.fieldLabel}>Transaction status</Text>
+
+                {TRANSACTION_OPTIONS.map((option) => {
+                  const active = transactionStatus === option.value;
+
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      style={[
+                        styles.actionOption,
+                        active && styles.actionOptionActive,
+                      ]}
+                      onPress={() => setTransactionStatus(option.value)}
+                    >
+                      <Text
+                        style={[
+                          styles.actionOptionText,
+                          active && styles.actionOptionTextActive,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+
+                      <Ionicons
+                        name={active ? "radio-button-on" : "radio-button-off"}
+                        size={19}
+                        color={
+                          active ? theme.colors.primary : theme.colors.textMuted
+                        }
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+
+                <Text style={styles.fieldLabel}>Admin resolution / notes</Text>
+                <TextInput
+                  style={styles.input}
+                  value={resolution}
+                  onChangeText={setResolution}
+                  placeholder="Explain your investigation or decision..."
+                  placeholderTextColor={theme.colors.disabled}
+                  multiline
+                  maxLength={2000}
+                  textAlignVertical="top"
+                />
+
+                <Text style={styles.characterCount}>
+                  {resolution.length}/2000
+                </Text>
+
+                <TouchableOpacity
+                  style={[styles.reviewingButton, saving && styles.disabled]}
+                  disabled={saving}
+                  onPress={() => updateReport(item.id, "reviewing")}
+                >
+                  <Ionicons
+                    name="search-outline"
+                    size={18}
+                    color={theme.colors.white}
+                  />
+                  <Text style={styles.buttonText}>Mark as Reviewing</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.resolveButton, saving && styles.disabled]}
+                  disabled={saving}
+                  onPress={() => updateReport(item.id, "resolved")}
+                >
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={18}
+                    color={theme.colors.white}
+                  />
+                  <Text style={styles.buttonText}>Resolve Report</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.rejectButton, saving && styles.disabled]}
+                  disabled={saving}
+                  onPress={() => updateReport(item.id, "rejected")}
+                >
+                  <Ionicons
+                    name="close-circle-outline"
+                    size={18}
+                    color={theme.colors.white}
+                  />
+                  <Text style={styles.buttonText}>Reject Report</Text>
+                </TouchableOpacity>
+
+                {saving && (
+                  <ActivityIndicator
+                    color={theme.colors.primary}
+                    style={styles.saving}
+                  />
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <FlatList
+        data={filteredReports}
+        keyExtractor={(item) => item.id}
+        renderItem={renderReport}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
+        ListHeaderComponent={
+          <View>
+            <View style={styles.header}>
+              <View style={styles.headerIcon}>
+                <Ionicons
+                  name="shield-checkmark"
+                  size={23}
+                  color={theme.colors.white}
+                />
+              </View>
+
+              <View style={styles.headerText}>
+                <Text style={styles.eyebrow}>UNIHUB</Text>
+                <Text style={styles.title}>Admin Reports</Text>
+                <Text style={styles.subtitle}>Manage transaction reports</Text>
+              </View>
+            </View>
+
+            <View style={styles.summaryHeader}>
+              <Text style={styles.sectionTitle}>Report overview</Text>
+              <Text style={styles.totalText}>{reports.length} total</Text>
+            </View>
+
+            <View style={styles.statsGrid}>
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={19}
+                    color="#A15C00"
+                  />
+                  <Text style={styles.statLabel}>Open</Text>
+                </View>
+                <Text style={styles.statNumber}>{openCount}</Text>
+              </View>
+
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <Ionicons
+                    name="search-outline"
+                    size={19}
+                    color={theme.colors.primary}
+                  />
+                  <Text style={styles.statLabel}>Reviewing</Text>
+                </View>
+                <Text style={styles.statNumber}>{reviewingCount}</Text>
+              </View>
+
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={19}
+                    color={theme.colors.success}
+                  />
+                  <Text style={styles.statLabel}>Resolved</Text>
+                </View>
+                <Text style={styles.statNumber}>{resolvedCount}</Text>
+              </View>
+
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <Ionicons
+                    name="close-circle-outline"
+                    size={19}
+                    color={theme.colors.danger}
+                  />
+                  <Text style={styles.statLabel}>Rejected</Text>
+                </View>
+                <Text style={styles.statNumber}>{rejectedCount}</Text>
+              </View>
+            </View>
+
+            <View style={styles.filterHeader}>
+              <Text style={styles.sectionTitle}>Recent reports</Text>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filters}
+            >
+              {FILTERS.map((item) => {
+                const active = filter === item;
+
+                return (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.filterButton, active && styles.filterActive]}
+                    onPress={() => setFilter(item)}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        active && styles.filterTextActive,
+                      ]}
+                    >
+                      {item === "all" ? "All" : STATUS_CONFIG[item].label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator
+              size="large"
+              color={theme.colors.primary}
+              style={styles.loader}
+            />
+          ) : (
+            <View style={styles.emptyState}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="file-tray-outline"
+                  size={32}
+                  color={theme.colors.primary}
+                />
+              </View>
+              <Text style={styles.emptyTitle}>No reports found</Text>
+              <Text style={styles.emptyText}>
+                There are no reports in this category yet.
+              </Text>
+            </View>
+          )
+        }
+      />
+
+      {loading && reports.length > 0 && (
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator color={theme.colors.primary} />
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: theme.colors.background,
+  },
+  list: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.xxl,
+    flexGrow: 1,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.xl,
+  },
+  headerIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerText: {
+    flex: 1,
+  },
+  eyebrow: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    letterSpacing: 1,
+    color: theme.colors.textMuted,
+    marginBottom: 2,
+  },
+  title: {
+    fontSize: theme.font.xl,
+    fontFamily: theme.fonts.heading,
+    color: theme.colors.text,
+  },
+  subtitle: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    marginTop: 2,
+  },
+  summaryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: theme.spacing.md,
+  },
+  sectionTitle: {
+    fontSize: theme.font.lg,
+    fontFamily: theme.fonts.heading,
+    color: theme.colors.text,
+  },
+  totalText: {
+    color: theme.colors.textMuted,
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.body,
+  },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.xl,
+  },
+  statCard: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    padding: theme.spacing.md,
+    ...theme.shadow.card,
+  },
+  statTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.xs,
+  },
+  statNumber: {
+    fontSize: theme.font.xl,
+    fontFamily: theme.fonts.display,
+    color: theme.colors.text,
+    marginTop: theme.spacing.sm,
+  },
+  statLabel: {
+    color: theme.colors.textMuted,
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  filterHeader: {
+    marginBottom: theme.spacing.md,
+  },
+  filters: {
+    gap: theme.spacing.sm,
+    paddingBottom: theme.spacing.md,
+  },
+  filterButton: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.surface,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+  },
+  filterActive: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  filterText: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.textMuted,
+  },
+  filterTextActive: {
+    color: theme.colors.white,
+  },
+  reportCard: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    padding: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    ...theme.shadow.card,
+  },
+  reportTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+  },
+  categoryIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reportHeading: {
+    flex: 1,
+  },
+  category: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.text,
+  },
+  reportDate: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    marginTop: 3,
+  },
+  statusBadge: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radius.full,
+  },
+  statusText: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  detailsHeading: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.textMuted,
+    marginBottom: theme.spacing.xs,
+  },
+  details: {
+    fontSize: theme.font.sm,
+    lineHeight: 21,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.text,
+  },
+  metadata: {
+    borderTopWidth: theme.border.width,
+    borderTopColor: theme.colors.border,
+    marginTop: theme.spacing.md,
+    paddingTop: theme.spacing.md,
+    gap: theme.spacing.sm,
+  },
+  metadataRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+  },
+  metadataText: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+  },
+  previousResolution: {
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.md,
+    marginTop: theme.spacing.md,
+  },
+  resolutionTitle: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.primaryDark,
+    marginBottom: theme.spacing.xs,
+  },
+  resolutionText: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.text,
+    lineHeight: 20,
+  },
+  manageButton: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.primary,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginTop: theme.spacing.md,
+  },
+  manageButtonActive: {
+    backgroundColor: theme.colors.primaryDark,
+  },
+  manageButtonText: {
+    color: theme.colors.white,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+  },
+  actionPanel: {
+    backgroundColor: theme.colors.background,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    marginTop: theme.spacing.md,
+    padding: theme.spacing.md,
+  },
+  panelTitle: {
+    fontSize: theme.font.md,
+    fontFamily: theme.fonts.heading,
+    color: theme.colors.text,
+    marginBottom: theme.spacing.xs,
+  },
+  fieldLabel: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.text,
+    marginTop: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
+  },
+  actionOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    marginBottom: theme.spacing.sm,
+  },
+  actionOptionActive: {
+    backgroundColor: theme.colors.primarySoft,
+    borderColor: theme.colors.primary,
+  },
+  actionOptionText: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.text,
+  },
+  actionOptionTextActive: {
+    color: theme.colors.primaryDark,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  input: {
+    minHeight: 100,
+    backgroundColor: theme.colors.background,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.md,
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.text,
+  },
+  characterCount: {
+    textAlign: "right",
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    marginTop: theme.spacing.xs,
+  },
+  reviewingButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.primary,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginTop: theme.spacing.md,
+  },
+  resolveButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.success,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginTop: theme.spacing.sm,
+  },
+  rejectButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.danger,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginTop: theme.spacing.sm,
+  },
+  buttonText: {
+    color: theme.colors.white,
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  saving: {
+    marginTop: theme.spacing.md,
+  },
+  loader: {
+    marginTop: theme.spacing.xl,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: theme.spacing.xxl,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    fontSize: theme.font.md,
+    fontFamily: theme.fonts.heading,
+    color: theme.colors.text,
+    marginTop: theme.spacing.md,
+  },
+  emptyText: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    marginTop: theme.spacing.xs,
+    textAlign: "center",
+  },
+  loadingOverlay: {
+    position: "absolute",
+    top: theme.spacing.sm,
+    right: theme.spacing.lg,
+  },
+});

@@ -178,3 +178,78 @@ export async function markConversationRead(conversationId: string) {
     conv_id: conversationId,
   });
 }
+
+export type CodTransaction = {
+  id: string;
+  conversation_id: string;
+  listing_id: string;
+  buyer_id: string;
+  seller_id: string;
+  seller_confirmed_at: string | null;
+  buyer_confirmed_at: string | null;
+  status: "pending" | "completed" | "disputed" | "needs_review" | "expired";
+  completed_at: string | null;
+  created_at: string;
+};
+
+export type TransactionReportCategory =
+  | "payment"
+  | "handover"
+  | "item"
+  | "communication"
+  | "other";
+
+export async function submitTransactionReport(
+  transactionId: string,
+  category: TransactionReportCategory,
+  details: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc("submit_transaction_report", {
+    p_transaction_id: transactionId,
+    p_category: category,
+    p_details: details.trim(),
+  });
+
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchCodTransaction(
+  conversationId: string,
+): Promise<CodTransaction | null> {
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data as CodTransaction | null;
+}
+
+export async function createCodTransaction(
+  conversationId: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc("create_cod_transaction", {
+    p_conversation_id: conversationId,
+  });
+
+  if (error) throw error;
+  return data as string;
+}
+
+export async function confirmCodHandover(transactionId: string): Promise<void> {
+  const { error } = await supabase.rpc("confirm_cod_handover", {
+    p_transaction_id: transactionId,
+  });
+
+  if (error) throw error;
+}
+
+export async function confirmCodReceipt(transactionId: string): Promise<void> {
+  const { error } = await supabase.rpc("confirm_cod_receipt", {
+    p_transaction_id: transactionId,
+  });
+
+  if (error) throw error;
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "42145233233",
+    "project_id": "unihub-5e0ed",
+    "storage_bucket": "unihub-5e0ed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:42145233233:android:b0345db58b03bdbd883b70",
+        "android_client_info": {
+          "package_name": "com.zimo28.unihub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiJwRESav2QL0_X34V4ImJ-wibshafKF4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

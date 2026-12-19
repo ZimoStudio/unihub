@@ -42,7 +42,7 @@ function Tile({
 }
 
 export default function Profile() {
-  const { session } = useAuth();
+  const { session, isAdmin } = useAuth();
   const router = useRouter();
   const userId = session?.user.id;
 
@@ -193,6 +193,13 @@ export default function Profile() {
             variant="outline"
             onPress={() => router.push("/edit-profile")}
           />
+
+          {isAdmin && (
+            <Button
+              title="Admin Reports"
+              onPress={() => router.push("/admin/reports")}
+            />
+          )}
         </View>
 
         {/* My listings */}

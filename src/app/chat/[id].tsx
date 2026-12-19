@@ -6,24 +6,20 @@ import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
-  Gesture,
-  GestureDetector,
-  GestureHandlerRootView,
-} from "react-native-gesture-handler";
-
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from "react-native-reanimated";
-
-import {
+  CodTransaction,
+  confirmCodHandover,
+  confirmCodReceipt,
   ConversationSummary,
+  createCodTransaction,
+  fetchCodTransaction,
   fetchConversation,
   fetchMessages,
   markConversationRead,
   Message,
   sendImageMessage,
   sendMessage,
+  submitTransactionReport,
+  TransactionReportCategory,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
@@ -52,6 +48,15 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const clock = (iso: string) =>
@@ -184,6 +189,14 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [transaction, setTransaction] = useState<CodTransaction | null>(null);
+  const [codLoading, setCodLoading] = useState(false);
+  const [reportModal, setReportModal] = useState(false);
+  const [reportCategory, setReportCategory] =
+    useState<TransactionReportCategory>("other");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportSubmitted, setReportSubmitted] = useState(false);
   const messagesRef = useRef(messages);
 
   useEffect(() => {
@@ -205,6 +218,11 @@ export default function Chat() {
         if (!active) return;
 
         setConv(c);
+        const cod = await fetchCodTransaction(id);
+
+        if (!active) return;
+
+        setTransaction(cod);
         setMessages(hydrated);
         markConversationRead(id);
       })
@@ -396,6 +414,74 @@ export default function Chat() {
     }
   };
 
+  const refreshCodTransaction = async () => {
+    if (!id) return;
+
+    try {
+      const result = await fetchCodTransaction(id);
+      setTransaction(result);
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    }
+  };
+
+  const onCreateCod = async () => {
+    if (!id || codLoading) return;
+
+    setCodLoading(true);
+    try {
+      await createCodTransaction(id);
+      await refreshCodTransaction();
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setCodLoading(false);
+    }
+  };
+
+  const onConfirmCod = async () => {
+    if (!transaction || codLoading) return;
+
+    setCodLoading(true);
+    try {
+      if (me === transaction.seller_id) {
+        await confirmCodHandover(transaction.id);
+      } else if (me === transaction.buyer_id) {
+        await confirmCodReceipt(transaction.id);
+      }
+
+      await refreshCodTransaction();
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setCodLoading(false);
+    }
+  };
+
+  const onSubmitReport = async () => {
+    if (!transaction || reportLoading) return;
+
+    const details = reportDetails.trim();
+
+    if (details.length < 1) {
+      toast.error("Please describe the problem.");
+      return;
+    }
+
+    setReportLoading(true);
+
+    try {
+      await submitTransactionReport(transaction.id, reportCategory, details);
+
+      setReportSubmitted(true);
+      setReportDetails("");
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
   if (loading || !conv) {
     return (
       <View style={styles.center}>
@@ -473,6 +559,87 @@ export default function Chat() {
             color={theme.colors.disabled}
           />
         </Pressable>
+      )}
+
+      {conv.listing && (
+        <View style={styles.codPanel}>
+          <Text style={styles.codTitle}>Cash on Delivery</Text>
+
+          {!transaction ? (
+            me === conv.seller_id ? (
+              <>
+                <Text style={styles.codDescription}>
+                  Mulakan pengesahan transaksi apabila anda bersedia menyerahkan
+                  barang kepada pembeli.
+                </Text>
+                <Pressable
+                  style={styles.codButton}
+                  onPress={onCreateCod}
+                  disabled={codLoading}
+                >
+                  <Text style={styles.codButtonText}>
+                    {codLoading ? "Please wait..." : "Start COD Transaction"}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={styles.codDescription}>
+                Menunggu seller memulakan pengesahan COD.
+              </Text>
+            )
+          ) : (
+            <>
+              <Text style={styles.codDescription}>
+                Seller:{" "}
+                {transaction.seller_confirmed_at ? "Confirmed" : "Waiting"}
+              </Text>
+              <Text style={styles.codDescription}>
+                Buyer:{" "}
+                {transaction.buyer_confirmed_at ? "Confirmed" : "Waiting"}
+              </Text>
+
+              {transaction.status === "completed" ? (
+                <Text style={styles.codCompleted}>Transaction completed</Text>
+              ) : (
+                <Pressable
+                  style={styles.codButton}
+                  onPress={onConfirmCod}
+                  disabled={
+                    codLoading ||
+                    (me === transaction.seller_id &&
+                      !!transaction.seller_confirmed_at) ||
+                    (me === transaction.buyer_id &&
+                      !!transaction.buyer_confirmed_at)
+                  }
+                >
+                  <Text style={styles.codButtonText}>
+                    {codLoading
+                      ? "Please wait..."
+                      : me === transaction.seller_id
+                        ? transaction.seller_confirmed_at
+                          ? "Handover Confirmed"
+                          : "Confirm Handover"
+                        : transaction.buyer_confirmed_at
+                          ? "Receipt Confirmed"
+                          : "Confirm Received"}
+                  </Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={styles.reportButton}
+                onPress={() => {
+                  setReportCategory("other");
+                  setReportDetails("");
+                  setReportSubmitted(false);
+                  setReportModal(true);
+                }}
+              >
+                <Ionicons name="flag-outline" size={17} color="#C0392B" />
+                <Text style={styles.reportButtonText}>Report Transaction</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
       )}
 
       <KeyboardAvoidingView
@@ -601,6 +768,116 @@ export default function Chat() {
           onClose={() => setSelectedImage(null)}
         />
       )}
+      <Modal
+        visible={reportModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReportModal(false)}
+      >
+        <View style={styles.reportOverlay}>
+          <View style={styles.reportCard}>
+            <View style={styles.reportHeader}>
+              <Text style={styles.reportTitle}>Report Transaction</Text>
+
+              <Pressable onPress={() => setReportModal(false)}>
+                <Ionicons name="close" size={24} color={theme.colors.text} />
+              </Pressable>
+            </View>
+
+            {reportSubmitted ? (
+              <>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={48}
+                  color={theme.colors.primary}
+                />
+
+                <Text style={styles.reportSuccess}>
+                  Report submitted successfully.
+                </Text>
+
+                <Text style={styles.reportDescription}>
+                  Our moderation team can review your report.
+                </Text>
+
+                <Pressable
+                  style={styles.codButton}
+                  onPress={() => setReportModal(false)}
+                >
+                  <Text style={styles.codButtonText}>Close</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={styles.reportDescription}>
+                  Select the problem category:
+                </Text>
+
+                {(
+                  [
+                    ["payment", "Payment"],
+                    ["handover", "Item handover"],
+                    ["item", "Item condition"],
+                    ["communication", "Communication"],
+                    ["other", "Other"],
+                  ] as [TransactionReportCategory, string][]
+                ).map(([value, label]) => (
+                  <Pressable
+                    key={value}
+                    style={[
+                      styles.reportCategory,
+                      reportCategory === value && styles.reportCategoryActive,
+                    ]}
+                    onPress={() => setReportCategory(value)}
+                  >
+                    <Ionicons
+                      name={
+                        reportCategory === value
+                          ? "radio-button-on"
+                          : "radio-button-off"
+                      }
+                      size={19}
+                      color={theme.colors.primary}
+                    />
+                    <Text style={styles.reportCategoryText}>{label}</Text>
+                  </Pressable>
+                ))}
+
+                <Text style={styles.reportDescription}>
+                  Describe what happened:
+                </Text>
+
+                <TextInput
+                  value={reportDetails}
+                  onChangeText={setReportDetails}
+                  placeholder="Explain the problem..."
+                  placeholderTextColor={theme.colors.disabled}
+                  multiline
+                  maxLength={2000}
+                  style={styles.reportInput}
+                  textAlignVertical="top"
+                />
+
+                <Text style={styles.reportCounter}>
+                  {reportDetails.length}/2000
+                </Text>
+
+                <Pressable
+                  style={[styles.codButton, reportLoading && { opacity: 0.6 }]}
+                  onPress={onSubmitReport}
+                  disabled={reportLoading}
+                >
+                  {reportLoading ? (
+                    <ActivityIndicator color={theme.colors.white} />
+                  ) : (
+                    <Text style={styles.codButtonText}>Submit Report</Text>
+                  )}
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -829,5 +1106,134 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 13,
     opacity: 0.7,
+  },
+  codPanel: {
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+    borderBottomWidth: theme.border.width,
+    borderBottomColor: theme.colors.border,
+    gap: 8,
+  },
+  codTitle: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  codDescription: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+  },
+  codButton: {
+    backgroundColor: theme.colors.primary,
+    padding: 12,
+    borderRadius: theme.radius.md,
+    alignItems: "center",
+  },
+  codButtonText: {
+    color: theme.colors.white,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+  },
+  codCompleted: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.primary,
+  },
+  reportButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#C0392B",
+    borderRadius: theme.radius.md,
+    marginTop: 4,
+  },
+
+  reportButtonText: {
+    color: "#C0392B",
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+  },
+
+  reportOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+
+  reportCard: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    padding: 20,
+    gap: 12,
+    maxHeight: "90%",
+  },
+
+  reportHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  reportTitle: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.lg,
+    color: theme.colors.text,
+  },
+
+  reportDescription: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+  },
+
+  reportCategory: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+  },
+
+  reportCategoryActive: {
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.background,
+  },
+
+  reportCategoryText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+
+  reportInput: {
+    minHeight: 110,
+    maxHeight: 180,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    padding: 12,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+
+  reportCounter: {
+    textAlign: "right",
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+
+  reportSuccess: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+    textAlign: "center",
   },
 });

@@ -8,9 +8,8 @@ import { ColorValue } from "react-native";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
-const tabIcon =
-  (active: IconName, inactive: IconName) =>
-  ({
+const tabIcon = (active: IconName, inactive: IconName) => {
+  const Icon = ({
     color,
     size,
     focused,
@@ -25,6 +24,11 @@ const tabIcon =
       size={size}
     />
   );
+
+  Icon.displayName = `TabIcon-${active}`;
+
+  return Icon;
+};
 
 export default function TabsLayout() {
   const { session } = useAuth();
