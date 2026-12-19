@@ -7,6 +7,8 @@ export type Message = {
   body: string;
   created_at: string;
   read_at: string | null;
+  image_path: string | null;
+  image_url?: string | null;
 };
 
 type PersonLite = {
@@ -14,6 +16,7 @@ type PersonLite = {
   avatar_url: string | null;
   is_student_verified: boolean;
 };
+
 type ListingLite = {
   id: string;
   title: string;
@@ -33,10 +36,14 @@ export type ConversationSummary = {
 };
 
 const PERSON = "full_name, avatar_url, is_student_verified";
+
 const SELECT = `id, buyer_id, seller_id, last_message, last_message_at,
   listing:listings(id, title, price, images),
   buyer:profiles!conversations_buyer_id_fkey(${PERSON}),
   seller:profiles!conversations_seller_id_fkey(${PERSON})`;
+
+const MESSAGE_SELECT =
+  "id, conversation_id, sender_id, body, created_at, read_at, image_path";
 
 export async function getOrCreateConversation(
   listingId: string,
@@ -49,14 +56,20 @@ export async function getOrCreateConversation(
     .eq("listing_id", listingId)
     .eq("buyer_id", buyerId)
     .maybeSingle();
+
   if (existing.error) throw existing.error;
   if (existing.data) return existing.data.id as string;
 
   const created = await supabase
     .from("conversations")
-    .insert({ listing_id: listingId, buyer_id: buyerId, seller_id: sellerId })
+    .insert({
+      listing_id: listingId,
+      buyer_id: buyerId,
+      seller_id: sellerId,
+    })
     .select("id")
     .single();
+
   if (created.error) throw created.error;
   return created.data.id as string;
 }
@@ -67,6 +80,7 @@ export async function fetchConversations(): Promise<ConversationSummary[]> {
     .select(SELECT)
     .not("last_message", "is", null)
     .order("last_message_at", { ascending: false });
+
   if (error) throw error;
   return (data ?? []) as unknown as ConversationSummary[];
 }
@@ -79,6 +93,7 @@ export async function fetchConversation(
     .select(SELECT)
     .eq("id", id)
     .single();
+
   if (error) throw error;
   return data as unknown as ConversationSummary;
 }
@@ -91,11 +106,15 @@ export async function fetchUnreadCounts(
     .select("conversation_id")
     .is("read_at", null)
     .neq("sender_id", userId);
+
   if (error) throw error;
+
   const counts: Record<string, number> = {};
+
   for (const row of data ?? []) {
     counts[row.conversation_id] = (counts[row.conversation_id] ?? 0) + 1;
   }
+
   return counts;
 }
 
@@ -105,10 +124,11 @@ export async function fetchMessages(
 ): Promise<Message[]> {
   const { data, error } = await supabase
     .from("messages")
-    .select("id, conversation_id, sender_id, body, created_at, read_at")
+    .select(MESSAGE_SELECT)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(100);
+
   if (error) throw error;
   return (data ?? []) as Message[];
 }
@@ -120,13 +140,41 @@ export async function sendMessage(
 ): Promise<Message> {
   const { data, error } = await supabase
     .from("messages")
-    .insert({ conversation_id: conversationId, sender_id: senderId, body })
-    .select("id, conversation_id, sender_id, body, created_at, read_at")
+    .insert({
+      conversation_id: conversationId,
+      sender_id: senderId,
+      body,
+    })
+    .select(MESSAGE_SELECT)
     .single();
+
+  if (error) throw error;
+  return data as Message;
+}
+
+// Hantar mesej gambar. "[Photo]" digunakan sebagai preview dalam inbox.
+export async function sendImageMessage(
+  conversationId: string,
+  senderId: string,
+  imagePath: string,
+): Promise<Message> {
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      sender_id: senderId,
+      body: "[Photo]",
+      image_path: imagePath,
+    })
+    .select(MESSAGE_SELECT)
+    .single();
+
   if (error) throw error;
   return data as Message;
 }
 
 export async function markConversationRead(conversationId: string) {
-  await supabase.rpc("mark_conversation_read", { conv_id: conversationId });
+  await supabase.rpc("mark_conversation_read", {
+    conv_id: conversationId,
+  });
 }

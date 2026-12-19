@@ -6,24 +6,44 @@ import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+
+import {
   ConversationSummary,
   fetchConversation,
   fetchMessages,
   markConversationRead,
   Message,
+  sendImageMessage,
   sendMessage,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
+import {
+  createChatImageSignedUrl,
+  deleteChatImage,
+  uploadChatImage,
+} from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Dimensions,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -39,6 +59,118 @@ const clock = (iso: string) =>
     minute: "2-digit",
   });
 
+async function hydrateMessage(message: Message): Promise<Message> {
+  if (!message.image_path) return message;
+
+  try {
+    const imageUrl = await createChatImageSignedUrl(message.image_path);
+    return { ...message, image_url: imageUrl };
+  } catch {
+    return { ...message, image_url: null };
+  }
+}
+
+const SCREEN = Dimensions.get("window");
+
+function ZoomableImage({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+
+  const savedX = useSharedValue(0);
+  const savedY = useSharedValue(0);
+
+  const pinch = Gesture.Pinch()
+    .onUpdate((event) => {
+      scale.value = Math.min(5, Math.max(1, savedScale.value * event.scale));
+    })
+    .onEnd(() => {
+      savedScale.value = scale.value;
+
+      if (scale.value <= 1) {
+        translateX.value = 0;
+        translateY.value = 0;
+        savedX.value = 0;
+        savedY.value = 0;
+      }
+    });
+
+  const pan = Gesture.Pan()
+    .onUpdate((event) => {
+      if (scale.value > 1) {
+        translateX.value = savedX.value + event.translationX;
+        translateY.value = savedY.value + event.translationY;
+      }
+    })
+    .onEnd(() => {
+      savedX.value = translateX.value;
+      savedY.value = translateY.value;
+    });
+
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      if (scale.value > 1) {
+        scale.value = 1;
+        savedScale.value = 1;
+        translateX.value = 0;
+        translateY.value = 0;
+        savedX.value = 0;
+        savedY.value = 0;
+      } else {
+        scale.value = 2;
+        savedScale.value = 2;
+      }
+    });
+
+  const gestures = Gesture.Simultaneous(pinch, pan, doubleTap);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <GestureHandlerRootView style={styles.viewer}>
+        <Pressable
+          style={styles.viewerClose}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close image"
+        >
+          <Ionicons name="close" size={30} color="#FFFFFF" />
+        </Pressable>
+
+        <GestureDetector gesture={gestures}>
+          <View style={styles.zoomArea}>
+            <Animated.View style={[styles.zoomImageWrap, animatedStyle]}>
+              <Image
+                source={{ uri }}
+                style={styles.fullImage}
+                contentFit="contain"
+              />
+            </Animated.View>
+          </View>
+        </GestureDetector>
+
+        <Text style={styles.zoomHint}>Pinch to zoom · Double tap to zoom</Text>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -46,32 +178,50 @@ export default function Chat() {
   const me = session?.user.id;
 
   const [conv, setConv] = useState<ConversationSummary | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]); // terbaru dahulu
+  const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/inbox");
 
   useEffect(() => {
     if (!id) return;
+
+    let active = true;
+
     Promise.all([fetchConversation(id), fetchMessages(id)])
-      .then(([c, m]) => {
+      .then(async ([c, m]) => {
+        const hydrated = await Promise.all(m.map(hydrateMessage));
+
+        if (!active) return;
+
         setConv(c);
-        setMessages(m);
+        setMessages(hydrated);
         markConversationRead(id);
       })
       .catch((e) => {
+        if (!active) return;
         toast.error(getAuthErrorMessage(e));
         goBack();
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
-  // Mesej baru masuk secara realtime
+  // Mesej baru masuk secara realtime.
   useEffect(() => {
     if (!id) return;
+
+    let active = true;
+
     const channel = supabase
       .channel(`chat-${id}`)
       .on(
@@ -83,31 +233,100 @@ export default function Chat() {
           filter: `conversation_id=eq.${id}`,
         },
         (payload) => {
-          const m = payload.new as Message;
-          setMessages((prev) =>
-            prev.some((x) => x.id === m.id) ? prev : [m, ...prev],
-          );
-          if (m.sender_id !== me) markConversationRead(id);
+          const incoming = payload.new as Message;
+
+          void (async () => {
+            const m = await hydrateMessage(incoming);
+
+            if (!active) return;
+
+            setMessages((prev) =>
+              prev.some((x) => x.id === m.id) ? prev : [m, ...prev],
+            );
+
+            if (m.sender_id !== me) {
+              markConversationRead(id);
+            }
+          })();
         },
       )
       .subscribe();
+
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
   }, [id, me]);
 
   const onSend = async () => {
     const body = text.trim();
+
     if (!body || !me || !id || sending) return;
+
     setSending(true);
     setText("");
+
     try {
       const m = await sendMessage(id, me, body);
+
       setMessages((prev) =>
         prev.some((x) => x.id === m.id) ? prev : [m, ...prev],
       );
     } catch (e) {
       setText(body);
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Pilih dan hantar gambar.
+  const onPickImage = async () => {
+    if (!me || !id || sending) return;
+
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        toast.error("Please allow photo library access to send images.");
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 1,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+
+      setSending(true);
+
+      let uploadedPath: string | null = null;
+
+      try {
+        uploadedPath = await uploadChatImage(result.assets[0].uri, id, me);
+
+        const message = await sendImageMessage(id, me, uploadedPath);
+        const hydrated = await hydrateMessage(message);
+
+        setMessages((prev) =>
+          prev.some((x) => x.id === hydrated.id) ? prev : [hydrated, ...prev],
+        );
+      } catch (e) {
+        // Bersihkan fail jika upload berjaya tetapi insert mesej gagal.
+        if (uploadedPath) {
+          try {
+            await deleteChatImage(uploadedPath);
+          } catch {
+            // Jangan gantikan ralat asal dengan ralat cleanup.
+          }
+        }
+
+        throw e;
+      }
+    } catch (e) {
       toast.error(getAuthErrorMessage(e));
     } finally {
       setSending(false);
@@ -130,13 +349,16 @@ export default function Chat() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <IconButton icon="arrow-back" label="Go back" onPress={goBack} />
+
         <Avatar uri={other?.avatar_url} name={other?.full_name} size={40} />
+
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={1}>
             {other?.full_name ?? "User"}
           </Text>
           {other?.is_student_verified && <StudentBadge />}
         </View>
+
         <SafetyMenu
           targetAvatarUrl={other?.avatar_url}
           listingTitle={conv.listing?.title}
@@ -174,12 +396,14 @@ export default function Chat() {
               />
             </View>
           )}
+
           <View style={styles.listingText}>
             <Text style={styles.listingTitle} numberOfLines={1}>
               {conv.listing.title}
             </Text>
             <PriceDisplay value={conv.listing.price} size="sm" />
           </View>
+
           <Ionicons
             name="chevron-forward"
             size={18}
@@ -202,19 +426,59 @@ export default function Chat() {
           }
           renderItem={({ item }) => {
             const mine = item.sender_id === me;
+            const showBody = item.body && item.body !== "[Photo]";
+
             return (
               <View
                 style={[styles.bubbleWrap, mine ? styles.right : styles.left]}
               >
                 <View
-                  style={[styles.bubble, mine ? styles.mine : styles.theirs]}
+                  style={[
+                    styles.bubble,
+                    mine ? styles.mine : styles.theirs,
+                    item.image_url && styles.imageBubble,
+                  ]}
                 >
-                  <Text
-                    style={[styles.body, mine && { color: theme.colors.white }]}
-                  >
-                    {item.body}
-                  </Text>
+                  {item.image_url && (
+                    <Pressable
+                      onPress={() => setSelectedImage(item.image_url!)}
+                      accessibilityRole="button"
+                      accessibilityLabel="View full image"
+                    >
+                      <Image
+                        source={{ uri: item.image_url }}
+                        style={styles.messageImage}
+                        contentFit="contain"
+                        transition={150}
+                      />
+                    </Pressable>
+                  )}
+
+                  {item.image_path && !item.image_url && (
+                    <View style={styles.imageUnavailable}>
+                      <Ionicons
+                        name="image-outline"
+                        size={24}
+                        color={theme.colors.disabled}
+                      />
+                      <Text style={styles.imageUnavailableText}>
+                        Image unavailable
+                      </Text>
+                    </View>
+                  )}
+
+                  {showBody && (
+                    <Text
+                      style={[
+                        styles.body,
+                        mine && { color: theme.colors.white },
+                      ]}
+                    >
+                      {item.body}
+                    </Text>
+                  )}
                 </View>
+
                 <Text style={styles.time}>
                   {clock(item.created_at)}
                   {mine && item.read_at ? " · Read" : ""}
@@ -225,6 +489,24 @@ export default function Chat() {
         />
 
         <View style={styles.inputBar}>
+          <Pressable
+            onPress={onPickImage}
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel="Send image"
+            style={styles.attach}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color={theme.colors.primary} />
+            ) : (
+              <Ionicons
+                name="image-outline"
+                size={24}
+                color={theme.colors.primary}
+              />
+            )}
+          </Pressable>
+
           <TextInput
             value={text}
             onChangeText={setText}
@@ -234,6 +516,7 @@ export default function Chat() {
             multiline
             maxLength={2000}
           />
+
           <Pressable
             onPress={onSend}
             disabled={!canSend}
@@ -249,12 +532,21 @@ export default function Chat() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      {selectedImage && (
+        <ZoomableImage
+          uri={selectedImage}
+          onClose={() => setSelectedImage(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.background },
+  safe: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
   center: {
     flex: 1,
     alignItems: "center",
@@ -300,14 +592,23 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.sm,
     backgroundColor: theme.colors.placeholder,
   },
-  thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  listingText: { flex: 1, gap: 2 },
+  thumbEmpty: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listingText: {
+    flex: 1,
+    gap: 2,
+  },
   listingTitle: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.sm,
     color: theme.colors.text,
   },
-  list: { padding: theme.spacing.lg, gap: theme.spacing.md },
+  list: {
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
+  },
   empty: {
     textAlign: "center",
     fontFamily: theme.fonts.body,
@@ -315,20 +616,53 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     paddingVertical: 40,
   },
-  bubbleWrap: { maxWidth: "82%", gap: 3 },
-  left: { alignSelf: "flex-start" },
-  right: { alignSelf: "flex-end", alignItems: "flex-end" },
+  bubbleWrap: {
+    maxWidth: "82%",
+    gap: 3,
+  },
+  left: {
+    alignSelf: "flex-start",
+  },
+  right: {
+    alignSelf: "flex-end",
+    alignItems: "flex-end",
+  },
   bubble: {
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: 10,
     borderRadius: theme.radius.lg,
   },
-  mine: { backgroundColor: theme.colors.primary, borderBottomRightRadius: 4 },
+  imageBubble: {
+    padding: 5,
+    overflow: "hidden",
+  },
+  mine: {
+    backgroundColor: theme.colors.primary,
+    borderBottomRightRadius: 4,
+  },
   theirs: {
     backgroundColor: theme.colors.surface,
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     borderBottomLeftRadius: 4,
+  },
+  chatImage: {
+    width: 220,
+    height: 220,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.placeholder,
+  },
+  imageUnavailable: {
+    width: 220,
+    height: 120,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  imageUnavailableText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
   },
   body: {
     fontFamily: theme.fonts.body,
@@ -349,6 +683,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     borderTopWidth: theme.border.width,
     borderTopColor: theme.colors.border,
+  },
+  attach: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     flex: 1,
@@ -373,5 +713,58 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  sendActive: { backgroundColor: theme.colors.primary },
+  sendActive: {
+    backgroundColor: theme.colors.primary,
+  },
+  messageImage: {
+    width: 240,
+    height: 320,
+    borderRadius: 12,
+    backgroundColor: "#000000",
+  },
+  viewer: {
+    flex: 1,
+    backgroundColor: "#000000",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  viewerClose: {
+    position: "absolute",
+    top: 50,
+    right: 20,
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(60,60,60,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  zoomArea: {
+    width: SCREEN.width,
+    height: SCREEN.height,
+    justifyContent: "center",
+    alignItems: "center",
+    overflow: "hidden",
+  },
+
+  zoomImageWrap: {
+    width: SCREEN.width,
+    height: SCREEN.height,
+  },
+
+  fullImage: {
+    width: "100%",
+    height: "100%",
+  },
+
+  zoomHint: {
+    position: "absolute",
+    bottom: 35,
+    color: "#FFFFFF",
+    fontSize: 13,
+    opacity: 0.7,
+  },
 });
