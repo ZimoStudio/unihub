@@ -9,7 +9,9 @@ import { features } from "@/constants/features";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { fetchMyListings, fetchMyProfile, MyProfile } from "@/lib/listings";
+import { hasReviewedTransaction } from "@/lib/reviews";
 import { toast } from "@/lib/toast";
+import { fetchMyPurchases } from "@/lib/transactions";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -41,6 +43,34 @@ function Tile({
   );
 }
 
+function PurchaseTile({
+  icon,
+  label,
+  count,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  count: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.purchaseTile} onPress={onPress}>
+      <View style={styles.purchaseIcon}>
+        <Ionicons name={icon} size={24} color={theme.colors.primary} />
+        {count > 0 && (
+          <View style={styles.purchaseBadge}>
+            <Text style={styles.purchaseBadgeText}>
+              {count > 9 ? "9+" : count}
+            </Text>
+          </View>
+        )}
+      </View>
+      <Text style={styles.purchaseLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function Profile() {
   const { session, isAdmin } = useAuth();
   const router = useRouter();
@@ -48,21 +78,64 @@ export default function Profile() {
 
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [counts, setCounts] = useState({ active: 0, sold: 0 });
+  const [purchaseCounts, setPurchaseCounts] = useState({
+    toShip: 0,
+    toReceive: 0,
+    toRate: 0,
+    completed: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
+
     try {
-      const [p, l] = await Promise.all([
+      const [p, l, purchases] = await Promise.all([
         fetchMyProfile(),
         fetchMyListings(userId),
+        fetchMyPurchases(),
       ]);
+
+      const completedPurchases = purchases.filter(
+        (item) => item.status === "completed",
+      );
+
+      const reviewResults = await Promise.all(
+        completedPurchases.map((item) => hasReviewedTransaction(item.id)),
+      );
+
+      const reviewedIds = new Set(
+        completedPurchases
+          .filter((_, index) => reviewResults[index])
+          .map((item) => item.id),
+      );
+
       setProfile(p);
+
       setCounts({
         active: l.filter((x) => x.status === "active").length,
         sold: l.filter((x) => x.status === "sold").length,
       });
+
+      setPurchaseCounts({
+        toShip: purchases.filter(
+          (item) => item.status === "pending" && !item.seller_confirmed_at,
+        ).length,
+
+        toReceive: purchases.filter(
+          (item) =>
+            item.status === "pending" &&
+            !!item.seller_confirmed_at &&
+            !item.buyer_confirmed_at,
+        ).length,
+
+        toRate: completedPurchases.filter((item) => !reviewedIds.has(item.id))
+          .length,
+
+        completed: completedPurchases.length,
+      });
+
       setError(null);
     } catch (e) {
       const message = getAuthErrorMessage(e);
@@ -200,6 +273,64 @@ export default function Profile() {
               onPress={() => router.push("/admin/reports")}
             />
           )}
+        </View>
+
+        {/* My Purchases */}
+        <View style={styles.selling}>
+          <View style={styles.sellingHead}>
+            <Text style={styles.sectionTitle}>My Purchases</Text>
+            <Pressable onPress={() => router.push("/my-purchases")}>
+              <Text style={styles.viewAllText}>View All</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.purchaseRow}>
+            <PurchaseTile
+              icon="cube-outline"
+              label="To Ship"
+              count={purchaseCounts.toShip}
+              onPress={() => router.push("/my-purchases?filter=toShip")}
+            />
+
+            <PurchaseTile
+              icon="car-outline"
+              label="To Receive"
+              count={purchaseCounts.toReceive}
+              onPress={() => router.push("/my-purchases?filter=toReceive")}
+            />
+
+            <PurchaseTile
+              icon="star-outline"
+              label="To Rate"
+              count={purchaseCounts.toRate}
+              onPress={() => router.push("/my-purchases?filter=toRate")}
+            />
+
+            <PurchaseTile
+              icon="checkmark-circle-outline"
+              label="Completed"
+              count={purchaseCounts.completed}
+              onPress={() => router.push("/my-purchases?filter=completed")}
+            />
+          </View>
+        </View>
+
+        {/* My Sales */}
+        <View style={styles.selling}>
+          <Pressable
+            onPress={() => router.push("/my-sales")}
+            style={styles.sellingHead}
+          >
+            <Text style={styles.sectionTitle}>Selling</Text>
+            <View style={styles.viewAll}>
+              <Text style={styles.viewAllText}>My Sales</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={theme.colors.textMuted}
+              />
+            </View>
+          </Pressable>
         </View>
 
         {/* My listings */}
@@ -354,4 +485,45 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
   },
   divider: { width: theme.border.width, backgroundColor: theme.colors.border },
+  purchaseRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 18,
+  },
+  purchaseTile: {
+    flex: 1,
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 8,
+  },
+  purchaseIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: theme.colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  purchaseBadge: {
+    position: "absolute",
+    top: -5,
+    right: -8,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: theme.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  purchaseBadgeText: {
+    color: theme.colors.white,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  purchaseLabel: {
+    fontSize: 11,
+    color: theme.colors.text,
+    textAlign: "center",
+  },
 });
