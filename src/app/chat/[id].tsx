@@ -37,9 +37,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   FlatList,
   KeyboardAvoidingView,
@@ -183,6 +184,11 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const messagesRef = useRef(messages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/inbox");
@@ -213,6 +219,63 @@ export default function Chat() {
 
     return () => {
       active = false;
+    };
+  }, [id]);
+
+  // Refresh signed URL supaya gambar kekal boleh dilihat.
+  useEffect(() => {
+    if (!id) return;
+
+    let active = true;
+    let refreshing = false;
+
+    const refreshImageUrls = async () => {
+      if (refreshing) return;
+
+      const imageMessages = messagesRef.current.filter(
+        (message) => message.image_path,
+      );
+
+      if (!imageMessages.length) return;
+
+      refreshing = true;
+
+      try {
+        const refreshed = await Promise.all(imageMessages.map(hydrateMessage));
+
+        if (!active) return;
+
+        const refreshedById = new Map(
+          refreshed.map((message) => [message.id, message]),
+        );
+
+        setMessages((current) =>
+          current.map((message) => refreshedById.get(message.id) ?? message),
+        );
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    // Refresh setiap 50 minit.
+    const interval = setInterval(
+      () => {
+        void refreshImageUrls();
+      },
+      50 * 60 * 1000,
+    );
+
+    // Refresh apabila pengguna kembali ke aplikasi.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void refreshImageUrls();
+      }
+    });
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      subscription.remove();
     };
   }, [id]);
 
