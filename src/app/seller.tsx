@@ -71,8 +71,30 @@ export default function MyListings() {
   }, [userId]);
 
   useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+    if (!userId) return;
+
+    let active = true;
+
+    fetchMyListings(userId)
+      .then((data) => {
+        if (active) {
+          setListings(data);
+          setError(null);
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          setError(getAuthErrorMessage(e));
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -142,11 +164,16 @@ export default function MyListings() {
           <IconButton
             icon="arrow-back"
             label="Go back"
-            onPress={() => router.replace("/profile")}
+            onPress={() => router.back()}
           />
           <Text style={styles.title}>Seller center</Text>
         </View>
         <Button title="Post a new item" onPress={() => router.push("/sell")} />
+        <Button
+          title="View My Sales"
+          variant="outline"
+          onPress={() => router.push("/my-sales")}
+        />
         <ChipSelect
           label="Filter listings"
           options={[

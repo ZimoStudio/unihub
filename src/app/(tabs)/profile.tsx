@@ -8,7 +8,7 @@ import { theme } from "@/constants/appTheme";
 import { features } from "@/constants/features";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
-import { fetchMyListings, fetchMyProfile, MyProfile } from "@/lib/listings";
+import { fetchMyProfile, MyProfile } from "@/lib/listings";
 import { hasReviewedTransaction } from "@/lib/reviews";
 import { toast } from "@/lib/toast";
 import { fetchMyPurchases } from "@/lib/transactions";
@@ -17,31 +17,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-function Tile({
-  count,
-  label,
-  onPress,
-}: {
-  count: number;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label} listings: ${count}`}
-      style={({ pressed }) => [
-        styles.tile,
-        pressed && { backgroundColor: theme.colors.placeholder },
-      ]}
-    >
-      <Text style={styles.tileNum}>{count}</Text>
-      <Text style={styles.tileLabel}>{label}</Text>
-    </Pressable>
-  );
-}
 
 function PurchaseTile({
   icon,
@@ -77,7 +52,6 @@ export default function Profile() {
   const userId = session?.user.id;
 
   const [profile, setProfile] = useState<MyProfile | null>(null);
-  const [counts, setCounts] = useState({ active: 0, sold: 0 });
   const [purchaseCounts, setPurchaseCounts] = useState({
     toShip: 0,
     toReceive: 0,
@@ -91,9 +65,8 @@ export default function Profile() {
     if (!userId) return;
 
     try {
-      const [p, l, purchases] = await Promise.all([
+      const [p, purchases] = await Promise.all([
         fetchMyProfile(),
-        fetchMyListings(userId),
         fetchMyPurchases(),
       ]);
 
@@ -112,11 +85,6 @@ export default function Profile() {
       );
 
       setProfile(p);
-
-      setCounts({
-        active: l.filter((x) => x.status === "active").length,
-        sold: l.filter((x) => x.status === "sold").length,
-      });
 
       setPurchaseCounts({
         toShip: purchases.filter(
@@ -311,75 +279,6 @@ export default function Profile() {
               label="Completed"
               count={purchaseCounts.completed}
               onPress={() => router.push("/my-purchases?filter=completed")}
-            />
-          </View>
-        </View>
-
-        {/* My Sales */}
-        <View style={styles.selling}>
-          <Pressable
-            onPress={() => router.push("/my-sales")}
-            style={styles.sellingHead}
-          >
-            <Text style={styles.sectionTitle}>Selling</Text>
-            <View style={styles.viewAll}>
-              <Text style={styles.viewAllText}>My Sales</Text>
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={theme.colors.textMuted}
-              />
-            </View>
-          </Pressable>
-        </View>
-
-        {/* My listings */}
-        <View style={styles.selling}>
-          <Pressable
-            onPress={() => router.push("/seller")}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.sellingHead,
-              pressed && { backgroundColor: theme.colors.placeholder },
-            ]}
-          >
-            <Text style={styles.sectionTitle}>Selling</Text>
-            <View style={styles.viewAll}>
-              <Text style={styles.viewAllText}>Seller center</Text>
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={theme.colors.textMuted}
-              />
-            </View>
-          </Pressable>
-          <View style={styles.tiles}>
-            <Tile
-              count={counts.active}
-              label="Active"
-              onPress={() =>
-                router.push({
-                  pathname: "/seller",
-                  params: { status: "active" },
-                })
-              }
-            />
-            <View style={styles.sellingFooter}>
-              <Button
-                title="Post an item"
-                onPress={() => router.push("/sell")}
-              />
-            </View>
-            <View style={styles.divider} />
-            <Tile
-              count={counts.sold}
-              label="Sold"
-              onPress={() =>
-                router.push({
-                  pathname: "/seller",
-                  params: { status: "sold" },
-                })
-              }
             />
           </View>
         </View>

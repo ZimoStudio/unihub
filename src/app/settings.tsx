@@ -22,7 +22,13 @@ export default function Settings() {
           <IconButton
             icon="arrow-back"
             label="Go back"
-            onPress={() => router.replace("/profile")}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/profile");
+              }
+            }}
           />
           <Text style={styles.title}>Settings</Text>
         </View>
@@ -33,6 +39,11 @@ export default function Settings() {
             icon="school-outline"
             label="Student Verification"
             onPress={() => router.push("/student-verification-settings")}
+          />
+          <MenuRow
+            icon="storefront-outline"
+            label="Seller Centre"
+            onPress={() => router.push("/seller")}
           />
           <MenuRow
             icon="log-out-outline"

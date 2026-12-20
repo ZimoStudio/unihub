@@ -5,16 +5,16 @@ import { fetchMySales } from "@/lib/transactions";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type Filter = "all" | "pending" | "completed";
+type Filter = "all" | "toShip" | "toReceive" | "completed";
 
 export default function MySales() {
   const router = useRouter();
@@ -43,13 +43,26 @@ export default function MySales() {
 
   const filtered = items.filter((item) => {
     if (filter === "all") return true;
-    return item.status === filter;
+
+    if (filter === "toShip") {
+      return item.status === "pending" && !item.seller_confirmed_at;
+    }
+
+    if (filter === "toReceive") {
+      return (
+        item.status === "pending" &&
+        !!item.seller_confirmed_at &&
+        !item.buyer_confirmed_at
+      );
+    }
+
+    return item.status === "completed";
   });
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.replace("/(tabs)/profile")}>
+        <Pressable onPress={() => router.back()}>
           <Text style={styles.back}>‹</Text>
         </Pressable>
         <Text style={styles.title}>My Sales</Text>
@@ -57,23 +70,27 @@ export default function MySales() {
       </View>
 
       <View style={styles.tabs}>
-        {(["all", "pending", "completed"] as Filter[]).map((value) => (
-          <Pressable
-            key={value}
-            onPress={() => setFilter(value)}
-            style={[styles.tab, filter === value && styles.activeTab]}
-          >
-            <Text
-              style={[styles.tabText, filter === value && styles.activeText]}
+        {(["all", "toShip", "toReceive", "completed"] as Filter[]).map(
+          (value) => (
+            <Pressable
+              key={value}
+              onPress={() => setFilter(value)}
+              style={[styles.tab, filter === value && styles.activeTab]}
             >
-              {value === "all"
-                ? "All"
-                : value === "pending"
-                  ? "Pending"
-                  : "Completed"}
-            </Text>
-          </Pressable>
-        ))}
+              <Text
+                style={[styles.tabText, filter === value && styles.activeText]}
+              >
+                {value === "all"
+                  ? "All"
+                  : value === "toShip"
+                    ? "To Ship"
+                    : value === "toReceive"
+                      ? "To Receive"
+                      : "Completed"}
+              </Text>
+            </Pressable>
+          ),
+        )}
       </View>
 
       {loading ? (

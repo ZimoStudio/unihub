@@ -4,7 +4,7 @@ import type { CodTransaction } from "@/lib/chat";
 import { hasReviewedTransaction } from "@/lib/reviews";
 import { fetchMyPurchases } from "@/lib/transactions";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -23,9 +23,7 @@ export default function MyPurchases() {
   const { session } = useAuth();
   const [items, setItems] = useState<CodTransaction[]>([]);
   const [reviewedIds, setReviewedIds] = useState<Set<string>>(new Set());
-  const [filter, setFilter] = useState<Filter>("all");
-
-  useEffect(() => {
+  const [filter, setFilter] = useState<Filter>(() => {
     const value = params.filter;
 
     if (
@@ -34,11 +32,11 @@ export default function MyPurchases() {
       value === "toRate" ||
       value === "completed"
     ) {
-      setFilter(value);
-    } else {
-      setFilter("all");
+      return value;
     }
-  }, [params.filter]);
+
+    return "all";
+  });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -101,7 +99,15 @@ export default function MyPurchases() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.replace("/(tabs)/profile")}>
+        <Pressable
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/profile");
+            }
+          }}
+        >
           <Text style={styles.back}>‹</Text>
         </Pressable>
         <Text style={styles.title}>My Purchases</Text>
