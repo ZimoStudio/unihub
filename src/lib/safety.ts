@@ -90,3 +90,47 @@ export async function submitReport(input: {
   if (error) throw error;
   return "sent";
 }
+
+export type AdminUserReport = {
+  id: string;
+  reporter_id: string;
+  reported_user_id: string;
+  listing_id: string | null;
+  reason: ReportReason;
+  details: string | null;
+  status: "open" | "reviewed" | "dismissed";
+  created_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  admin_note: string | null;
+};
+
+export async function fetchAdminUserReports(): Promise<AdminUserReport[]> {
+  const { data, error } = await supabase
+    .from("reports")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? []) as AdminUserReport[];
+}
+
+export async function updateAdminUserReport(input: {
+  reportId: string;
+  adminId: string;
+  status: "reviewed" | "dismissed";
+  adminNote?: string;
+}) {
+  const { error } = await supabase
+    .from("reports")
+    .update({
+      status: input.status,
+      reviewed_by: input.adminId,
+      reviewed_at: new Date().toISOString(),
+      admin_note: input.adminNote?.trim() || null,
+    })
+    .eq("id", input.reportId);
+
+  if (error) throw error;
+}

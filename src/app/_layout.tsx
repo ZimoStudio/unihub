@@ -52,43 +52,41 @@ function RootGuard() {
     }
   }, [appReady, session, seen, segments, router]);
 
-  // Buka chat apabila pengguna menekan notifikasi chat.
+  // Buka halaman berkaitan apabila pengguna menekan push notification.
   useEffect(() => {
     if (!appReady || !session) return;
 
-    const openChatFromNotification = (
-      response: Notifications.NotificationResponse,
-    ) => {
+    const openNotification = (response: Notifications.NotificationResponse) => {
       const notificationId = response.notification.request.identifier;
 
       if (handledNotification.current === notificationId) return;
 
       const data = response.notification.request.content.data;
 
-      if (data?.type !== "chat") return;
+      if (data?.type === "chat") {
+        const conversationId = data?.conversationId;
 
-      const conversationId = data?.conversationId;
+        if (typeof conversationId !== "string" || !conversationId.trim()) {
+          return;
+        }
 
-      if (typeof conversationId !== "string" || !conversationId.trim()) {
+        handledNotification.current = notificationId;
+        router.push(`/chat/${conversationId}`);
         return;
       }
 
-      handledNotification.current = notificationId;
-
-      router.push(`/chat/${conversationId}`);
+      if (data?.type === "admin_report") {
+        handledNotification.current = notificationId;
+        router.push("/admin/reports");
+      }
     };
 
-    // Aplikasi sedang dibuka atau berada di background.
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      openChatFromNotification,
-    );
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener(openNotification);
 
-    // Aplikasi dibuka melalui notifikasi ketika ditutup sepenuhnya.
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
-        if (response) {
-          openChatFromNotification(response);
-        }
+        if (response) openNotification(response);
       })
       .catch((error) => {
         console.error("Failed to get notification response:", error);

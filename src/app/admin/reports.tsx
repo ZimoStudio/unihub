@@ -1,5 +1,10 @@
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
+import {
+  AdminUserReport,
+  fetchAdminUserReports,
+  updateAdminUserReport,
+} from "@/lib/safety";
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
@@ -73,9 +78,18 @@ const TRANSACTION_OPTIONS: {
 ];
 
 export default function AdminReportsScreen() {
-  const { isAdmin, loading: authLoading } = useAuth();
+  const { isAdmin, loading: authLoading, session } = useAuth();
 
   const [reports, setReports] = useState<TransactionReport[]>([]);
+  const [userReports, setUserReports] = useState<AdminUserReport[]>([]);
+  const [activeTab, setActiveTab] = useState<"transactions" | "users">(
+    "transactions",
+  );
+  const [selectedUserReport, setSelectedUserReport] = useState<string | null>(
+    null,
+  );
+  const [userAdminNote, setUserAdminNote] = useState("");
+  const [savingUserReport, setSavingUserReport] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -99,21 +113,69 @@ export default function AdminReportsScreen() {
     setReports((data ?? []) as TransactionReport[]);
   }, []);
 
+  const loadUserReports = useCallback(async () => {
+    try {
+      const data = await fetchAdminUserReports();
+      setUserReports(data);
+    } catch (error) {
+      console.error("Load user reports error:", error);
+
+      const message =
+        typeof error === "object" && error !== null && "message" in error
+          ? String(error.message)
+          : String(error);
+
+      Alert.alert("Unable to load user reports", message);
+    }
+  }, []);
+
+  const handleUserReportUpdate = async (
+    reportId: string,
+    status: "reviewed" | "dismissed",
+  ) => {
+    if (!session?.user.id) return;
+
+    setSavingUserReport(true);
+
+    try {
+      await updateAdminUserReport({
+        reportId,
+        adminId: session.user.id,
+        status,
+        adminNote: userAdminNote,
+      });
+
+      Alert.alert("Success", "User report updated successfully.");
+
+      setSelectedUserReport(null);
+      setUserAdminNote("");
+
+      await loadUserReports();
+    } catch (error) {
+      Alert.alert(
+        "Update failed",
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setSavingUserReport(false);
+    }
+  };
+
   useEffect(() => {
     if (authLoading || !isAdmin) return;
 
     const load = async () => {
       setLoading(true);
-      await loadReports();
+      await Promise.all([loadReports(), loadUserReports()]);
       setLoading(false);
     };
 
     void load();
-  }, [authLoading, isAdmin, loadReports]);
+  }, [authLoading, isAdmin, loadReports, loadUserReports]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadReports();
+    await Promise.all([loadReports(), loadUserReports()]);
     setRefreshing(false);
   };
 
@@ -381,12 +443,132 @@ export default function AdminReportsScreen() {
     );
   };
 
+  const renderUserReport = ({ item }: { item: AdminUserReport }) => {
+    const statusColor =
+      item.status === "open"
+        ? "#A15C00"
+        : item.status === "reviewed"
+          ? theme.colors.success
+          : theme.colors.danger;
+
+    const isSelected = selectedUserReport === item.id;
+
+    return (
+      <View style={styles.reportCard}>
+        <View style={styles.reportTop}>
+          <View style={styles.categoryIcon}>
+            <Ionicons
+              name="person-outline"
+              size={20}
+              color={theme.colors.primary}
+            />
+          </View>
+
+          <View style={styles.reportHeading}>
+            <Text style={styles.category}>{item.reason.toUpperCase()}</Text>
+            <Text style={styles.reportDate}>
+              {new Date(item.created_at).toLocaleDateString()}
+            </Text>
+          </View>
+
+          <View style={styles.statusBadge}>
+            <Text style={[styles.statusText, { color: statusColor }]}>
+              {item.status.toUpperCase()}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.detailsHeading}>Report details</Text>
+        <Text style={styles.details}>
+          {item.details || "No additional details provided."}
+        </Text>
+
+        <Text style={styles.reportDate}>
+          Reported user ID: {item.reported_user_id}
+        </Text>
+
+        {item.listing_id && (
+          <Text style={styles.reportDate}>Listing ID: {item.listing_id}</Text>
+        )}
+
+        {item.admin_note && (
+          <Text style={styles.details}>Admin note: {item.admin_note}</Text>
+        )}
+
+        {item.status === "open" && (
+          <>
+            <TouchableOpacity
+              style={[
+                styles.manageButton,
+                isSelected && styles.manageButtonActive,
+              ]}
+              onPress={() => {
+                setSelectedUserReport(isSelected ? null : item.id);
+                setUserAdminNote("");
+              }}
+            >
+              <Text style={styles.manageButtonText}>
+                {isSelected ? "Cancel" : "Manage Report"}
+              </Text>
+            </TouchableOpacity>
+
+            {isSelected && (
+              <View style={styles.actionPanel}>
+                <Text style={styles.panelTitle}>Admin Action</Text>
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="Add admin note (optional)"
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={userAdminNote}
+                  onChangeText={setUserAdminNote}
+                  multiline
+                  maxLength={1000}
+                />
+
+                <TouchableOpacity
+                  style={[
+                    styles.reviewingButton,
+                    savingUserReport && styles.disabled,
+                  ]}
+                  disabled={savingUserReport}
+                  onPress={() => handleUserReportUpdate(item.id, "reviewed")}
+                >
+                  {savingUserReport ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.buttonText}>Mark as Reviewed</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.rejectButton,
+                    savingUserReport && styles.disabled,
+                  ]}
+                  disabled={savingUserReport}
+                  onPress={() => handleUserReportUpdate(item.id, "dismissed")}
+                >
+                  <Text style={styles.buttonText}>Dismiss Report</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <FlatList
-        data={filteredReports}
+      <FlatList<TransactionReport | AdminUserReport>
+        data={activeTab === "transactions" ? filteredReports : userReports}
+        renderItem={({ item }) =>
+          "transaction_id" in item
+            ? renderReport({ item })
+            : renderUserReport({ item })
+        }
         keyExtractor={(item) => item.id}
-        renderItem={renderReport}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -411,67 +593,12 @@ export default function AdminReportsScreen() {
               <View style={styles.headerText}>
                 <Text style={styles.eyebrow}>UNIHUB</Text>
                 <Text style={styles.title}>Admin Reports</Text>
-                <Text style={styles.subtitle}>Manage transaction reports</Text>
+                <Text style={styles.subtitle}>
+                  {activeTab === "transactions"
+                    ? "Manage transaction reports"
+                    : "Manage user and listing reports"}
+                </Text>
               </View>
-            </View>
-
-            <View style={styles.summaryHeader}>
-              <Text style={styles.sectionTitle}>Report overview</Text>
-              <Text style={styles.totalText}>{reports.length} total</Text>
-            </View>
-
-            <View style={styles.statsGrid}>
-              <View style={styles.statCard}>
-                <View style={styles.statTop}>
-                  <Ionicons
-                    name="alert-circle-outline"
-                    size={19}
-                    color="#A15C00"
-                  />
-                  <Text style={styles.statLabel}>Open</Text>
-                </View>
-                <Text style={styles.statNumber}>{openCount}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <View style={styles.statTop}>
-                  <Ionicons
-                    name="search-outline"
-                    size={19}
-                    color={theme.colors.primary}
-                  />
-                  <Text style={styles.statLabel}>Reviewing</Text>
-                </View>
-                <Text style={styles.statNumber}>{reviewingCount}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <View style={styles.statTop}>
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={19}
-                    color={theme.colors.success}
-                  />
-                  <Text style={styles.statLabel}>Resolved</Text>
-                </View>
-                <Text style={styles.statNumber}>{resolvedCount}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <View style={styles.statTop}>
-                  <Ionicons
-                    name="close-circle-outline"
-                    size={19}
-                    color={theme.colors.danger}
-                  />
-                  <Text style={styles.statLabel}>Rejected</Text>
-                </View>
-                <Text style={styles.statNumber}>{rejectedCount}</Text>
-              </View>
-            </View>
-
-            <View style={styles.filterHeader}>
-              <Text style={styles.sectionTitle}>Recent reports</Text>
             </View>
 
             <ScrollView
@@ -479,14 +606,17 @@ export default function AdminReportsScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filters}
             >
-              {FILTERS.map((item) => {
-                const active = filter === item;
+              {[
+                { value: "transactions", label: "Transaction Reports" },
+                { value: "users", label: "User & Listing Reports" },
+              ].map((tab) => {
+                const active = activeTab === tab.value;
 
                 return (
                   <TouchableOpacity
-                    key={item}
+                    key={tab.value}
                     style={[styles.filterButton, active && styles.filterActive]}
-                    onPress={() => setFilter(item)}
+                    onPress={() => setActiveTab(tab.value as typeof activeTab)}
                   >
                     <Text
                       style={[
@@ -494,12 +624,105 @@ export default function AdminReportsScreen() {
                         active && styles.filterTextActive,
                       ]}
                     >
-                      {item === "all" ? "All" : STATUS_CONFIG[item].label}
+                      {tab.label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
+
+            {activeTab === "transactions" && (
+              <>
+                <View style={styles.summaryHeader}>
+                  <Text style={styles.sectionTitle}>Report overview</Text>
+                  <Text style={styles.totalText}>{reports.length} total</Text>
+                </View>
+
+                <View style={styles.statsGrid}>
+                  <View style={styles.statCard}>
+                    <View style={styles.statTop}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={19}
+                        color="#A15C00"
+                      />
+                      <Text style={styles.statLabel}>Open</Text>
+                    </View>
+                    <Text style={styles.statNumber}>{openCount}</Text>
+                  </View>
+
+                  <View style={styles.statCard}>
+                    <View style={styles.statTop}>
+                      <Ionicons
+                        name="search-outline"
+                        size={19}
+                        color={theme.colors.primary}
+                      />
+                      <Text style={styles.statLabel}>Reviewing</Text>
+                    </View>
+                    <Text style={styles.statNumber}>{reviewingCount}</Text>
+                  </View>
+
+                  <View style={styles.statCard}>
+                    <View style={styles.statTop}>
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={19}
+                        color={theme.colors.success}
+                      />
+                      <Text style={styles.statLabel}>Resolved</Text>
+                    </View>
+                    <Text style={styles.statNumber}>{resolvedCount}</Text>
+                  </View>
+
+                  <View style={styles.statCard}>
+                    <View style={styles.statTop}>
+                      <Ionicons
+                        name="close-circle-outline"
+                        size={19}
+                        color={theme.colors.danger}
+                      />
+                      <Text style={styles.statLabel}>Rejected</Text>
+                    </View>
+                    <Text style={styles.statNumber}>{rejectedCount}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.filterHeader}>
+                  <Text style={styles.sectionTitle}>Recent reports</Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filters}
+                >
+                  {FILTERS.map((item) => {
+                    const active = filter === item;
+
+                    return (
+                      <TouchableOpacity
+                        key={item}
+                        style={[
+                          styles.filterButton,
+                          active && styles.filterActive,
+                        ]}
+                        onPress={() => setFilter(item)}
+                      >
+                        <Text
+                          style={[
+                            styles.filterText,
+                            active && styles.filterTextActive,
+                          ]}
+                        >
+                          {item === "all" ? "All" : STATUS_CONFIG[item].label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
           </View>
         }
         ListEmptyComponent={
