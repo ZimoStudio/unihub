@@ -11,6 +11,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -358,6 +359,32 @@ export default function SellerProfileScreen() {
                   </Text>
                 </View>
 
+                <View style={styles.reviewProduct}>
+                  {review.listing_image ? (
+                    <Image
+                      source={{ uri: review.listing_image }}
+                      style={styles.reviewProductImage}
+                    />
+                  ) : (
+                    <View style={styles.reviewProductPlaceholder}>
+                      <Ionicons
+                        name="image-outline"
+                        size={20}
+                        color={theme.colors.disabled}
+                      />
+                    </View>
+                  )}
+
+                  <View style={styles.reviewProductInfo}>
+                    <Text style={styles.reviewProductLabel}>
+                      Product purchased
+                    </Text>
+                    <Text style={styles.reviewProductName} numberOfLines={2}>
+                      {review.listing_title ?? "Product"}
+                    </Text>
+                  </View>
+                </View>
+
                 {!!review.comment && (
                   <Text style={styles.comment}>{review.comment}</Text>
                 )}
@@ -537,5 +564,47 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.xs,
+  },
+
+  reviewProduct: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    padding: theme.spacing.sm,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.background,
+  },
+
+  reviewProductImage: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.surface,
+  },
+
+  reviewProductPlaceholder: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  reviewProductInfo: {
+    flex: 1,
+    gap: 4,
+  },
+
+  reviewProductLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+
+  reviewProductName: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
   },
 });

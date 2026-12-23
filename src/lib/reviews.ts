@@ -8,6 +8,8 @@ export type SellerReview = {
   rating: number;
   comment: string | null;
   created_at: string;
+  listing_title: string | null;
+  listing_image: string | null;
   buyer: {
     full_name: string | null;
     avatar_url: string | null;
@@ -28,6 +30,8 @@ export async function fetchSellerReviews(
       rating,
       comment,
       created_at,
+      listing_title,
+      listing_image,
       buyer:profiles!seller_reviews_buyer_id_fkey(
         full_name,
         avatar_url
@@ -61,7 +65,7 @@ export async function submitSellerReview(
 
   const { data: transaction, error: transactionError } = await supabase
     .from("transactions")
-    .select("id, buyer_id, seller_id, status")
+    .select("id, listing_id, buyer_id, seller_id, status")
     .eq("id", transactionId)
     .single();
 
@@ -75,12 +79,22 @@ export async function submitSellerReview(
     throw new Error("Review hanya dibenarkan selepas transaksi selesai.");
   }
 
+  const { data: listing, error: listingError } = await supabase
+    .from("listings")
+    .select("title, images")
+    .eq("id", transaction.listing_id)
+    .single();
+
+  if (listingError) throw listingError;
+
   const { error } = await supabase.from("seller_reviews").insert({
     transaction_id: transaction.id,
     buyer_id: transaction.buyer_id,
     seller_id: transaction.seller_id,
     rating,
     comment: comment.trim() || null,
+    listing_title: listing.title,
+    listing_image: listing.images?.[0] ?? null,
   });
 
   if (error) throw error;
