@@ -41,6 +41,8 @@ const DEFAULT_VALUES: Partial<ListingFormValues> = {
   categoryId: undefined,
   condition: "used",
   location: "",
+  listingType: "used",
+  stockQuantity: "1",
 };
 
 // remote = sudah ada dalam storage; selain itu fail tempatan yang belum dimuat naik
@@ -63,11 +65,14 @@ export default function Sell() {
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ListingFormValues>({
     resolver: zodResolver(listingSchema),
     defaultValues: DEFAULT_VALUES,
   });
+
+  const listingType = watch("listingType");
 
   useEffect(() => {
     fetchCategories()
@@ -96,6 +101,8 @@ export default function Sell() {
           categoryId: l.category_id ?? undefined,
           condition: l.condition,
           location: l.location ?? "",
+          listingType: l.listing_type,
+          stockQuantity: String(l.stock_quantity),
         });
         setPhotos(l.images.map((uri) => ({ uri, remote: true })));
         setOriginal(l.images);
@@ -179,6 +186,9 @@ export default function Sell() {
         condition: values.condition,
         location: values.location,
         images: urls,
+        listingType: values.listingType,
+        stockQuantity:
+          values.listingType === "used" ? 1 : Number(values.stockQuantity),
       };
 
       if (editing && id) {
@@ -345,6 +355,40 @@ export default function Sell() {
             />
           )}
         />
+
+        <Controller
+          control={control}
+          name="listingType"
+          render={({ field: { onChange, value } }) => (
+            <ChipSelect
+              label="Listing Type"
+              options={[
+                { value: "used", label: "Used (One-off)" },
+                { value: "stock", label: "Stock (Multiple units)" },
+              ]}
+              value={value}
+              onChange={onChange}
+            />
+          )}
+        />
+
+        {listingType === "stock" && (
+          <Controller
+            control={control}
+            name="stockQuantity"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <TextField
+                label="Available Quantity"
+                placeholder="Example: 10"
+                value={value}
+                keyboardType="number-pad"
+                onChangeText={onChange}
+                onBlur={onBlur}
+                error={errors.stockQuantity?.message}
+              />
+            )}
+          />
+        )}
 
         <Controller
           control={control}

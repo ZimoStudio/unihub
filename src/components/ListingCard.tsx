@@ -22,6 +22,15 @@ export function ListingCard({
   onPress?: () => void;
 }) {
   const cover = item.images?.[0];
+  const availableStock = Math.max(
+    0,
+    item.stock_quantity - item.reserved_quantity,
+  );
+
+  const listingLabel =
+    item.listing_type === "stock"
+      ? `Stock · ${availableStock} available`
+      : "Used · One-off";
   const meta = [CONDITION[item.condition], item.location]
     .filter(Boolean)
     .join(" · ");
@@ -73,6 +82,16 @@ export function ListingCard({
           {item.title}
         </Text>
         <PriceDisplay value={item.price} />
+        <View style={styles.productRating}>
+          <Ionicons name="star" size={13} color="#F5A623" />
+
+          <Text style={styles.productRatingText}>
+            {item.product_review_count
+              ? `${Number(item.product_rating_average).toFixed(1)} (${item.product_review_count})`
+              : "No reviews"}
+          </Text>
+        </View>
+        <Text style={styles.listingType}>{listingLabel}</Text>
         <Text style={styles.meta} numberOfLines={1}>
           {meta}
         </Text>
@@ -137,5 +156,21 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: theme.spacing.sm,
     right: theme.spacing.sm,
+  },
+  listingType: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.primary,
+  },
+  productRating: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+
+  productRatingText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
   },
 });

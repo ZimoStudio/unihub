@@ -45,6 +45,12 @@ export const listingSchema = z.object({
   categoryId: z.number({ message: "Select a category" }),
   condition: z.enum(["new", "like_new", "used"]),
   location: z.string().trim().max(100, "Location is too long"),
+  listingType: z.enum(["used", "stock"]),
+  stockQuantity: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d*$/, "Quantity must be at least 1")
+    .refine((v) => Number(v) <= 999999, "Quantity is too high"),
 });
 
 export type LoginValues = z.infer<typeof loginSchema>;

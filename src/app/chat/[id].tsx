@@ -11,7 +11,7 @@ import {
   confirmCodReceipt,
   ConversationSummary,
   createCodTransaction,
-  fetchCodTransaction,
+  fetchCodTransactions,
   fetchConversation,
   fetchMessages,
   markConversationRead,
@@ -189,7 +189,10 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [transaction, setTransaction] = useState<CodTransaction | null>(null);
+  const [transactions, setTransactions] = useState<CodTransaction[]>([]);
+  const [reportTransactionId, setReportTransactionId] = useState<string | null>(
+    null,
+  );
   const [codLoading, setCodLoading] = useState(false);
   const [reportModal, setReportModal] = useState(false);
   const [reportCategory, setReportCategory] =
@@ -198,6 +201,7 @@ export default function Chat() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const messagesRef = useRef(messages);
+  const listingDeleted = !!conv?.listing?.deleted_at;
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -218,11 +222,11 @@ export default function Chat() {
         if (!active) return;
 
         setConv(c);
-        const cod = await fetchCodTransaction(id);
+        const cod = await fetchCodTransactions(id);
 
         if (!active) return;
 
-        setTransaction(cod);
+        setTransactions(cod);
         setMessages(hydrated);
         markConversationRead(id);
       })
@@ -414,24 +418,25 @@ export default function Chat() {
     }
   };
 
-  const refreshCodTransaction = async () => {
+  const refreshCodTransactions = async () => {
     if (!id) return;
 
     try {
-      const result = await fetchCodTransaction(id);
-      setTransaction(result);
+      const result = await fetchCodTransactions(id);
+      setTransactions(result);
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     }
   };
 
   const onCreateCod = async () => {
-    if (!id || codLoading) return;
+    if (!id || codLoading || listingDeleted) return;
 
     setCodLoading(true);
     try {
       await createCodTransaction(id);
-      await refreshCodTransaction();
+      await refreshCodTransactions();
+      toast.success("COD transaction created");
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     } finally {
@@ -439,8 +444,8 @@ export default function Chat() {
     }
   };
 
-  const onConfirmCod = async () => {
-    if (!transaction || codLoading) return;
+  const onConfirmCod = async (transaction: CodTransaction) => {
+    if (codLoading) return;
 
     setCodLoading(true);
     try {
@@ -450,7 +455,7 @@ export default function Chat() {
         await confirmCodReceipt(transaction.id);
       }
 
-      await refreshCodTransaction();
+      await refreshCodTransactions();
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
     } finally {
@@ -459,7 +464,7 @@ export default function Chat() {
   };
 
   const onSubmitReport = async () => {
-    if (!transaction || reportLoading) return;
+    if (!reportTransactionId || reportLoading) return;
 
     const details = reportDetails.trim();
 
@@ -471,7 +476,11 @@ export default function Chat() {
     setReportLoading(true);
 
     try {
-      await submitTransactionReport(transaction.id, reportCategory, details);
+      await submitTransactionReport(
+        reportTransactionId,
+        reportCategory,
+        details,
+      );
 
       setReportSubmitted(true);
       setReportDetails("");
@@ -519,125 +528,174 @@ export default function Chat() {
       </View>
 
       {conv.listing && (
-        <Pressable
-          style={styles.listing}
-          accessibilityRole="button"
-          accessibilityLabel="Open listing"
-          onPress={() =>
-            router.push({
-              pathname: "/listing/[id]",
-              params: { id: conv.listing!.id },
-            })
-          }
-        >
-          {cover ? (
-            <Image
-              source={{ uri: cover }}
-              style={styles.thumb}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={[styles.thumb, styles.thumbEmpty]}>
+        <View>
+          <Pressable
+            style={[styles.listing, listingDeleted && { opacity: 0.65 }]}
+            disabled={listingDeleted}
+            accessibilityRole="button"
+            accessibilityLabel={
+              listingDeleted ? "Listing deleted" : "Open listing"
+            }
+            onPress={() =>
+              router.push({
+                pathname: "/listing/[id]",
+                params: { id: conv.listing!.id },
+              })
+            }
+          >
+            {cover ? (
+              <Image
+                source={{ uri: cover }}
+                style={styles.thumb}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={[styles.thumb, styles.thumbEmpty]}>
+                <Ionicons
+                  name="image-outline"
+                  size={18}
+                  color={theme.colors.disabled}
+                />
+              </View>
+            )}
+
+            <View style={styles.listingText}>
+              <Text style={styles.listingTitle} numberOfLines={1}>
+                {conv.listing.title}
+              </Text>
+              <PriceDisplay value={conv.listing.price} size="sm" />
+              {listingDeleted && (
+                <Text style={styles.deletedListingText}>Listing deleted</Text>
+              )}
+            </View>
+
+            {!listingDeleted && (
               <Ionicons
-                name="image-outline"
+                name="chevron-forward"
                 size={18}
                 color={theme.colors.disabled}
               />
-            </View>
-          )}
-
-          <View style={styles.listingText}>
-            <Text style={styles.listingTitle} numberOfLines={1}>
-              {conv.listing.title}
-            </Text>
-            <PriceDisplay value={conv.listing.price} size="sm" />
-          </View>
-
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color={theme.colors.disabled}
-          />
-        </Pressable>
+            )}
+          </Pressable>
+        </View>
       )}
 
       {conv.listing && (
         <View style={styles.codPanel}>
           <Text style={styles.codTitle}>Cash on Delivery</Text>
 
-          {!transaction ? (
-            me === conv.seller_id ? (
-              <>
-                <Text style={styles.codDescription}>
-                  Mulakan pengesahan transaksi apabila anda bersedia menyerahkan
-                  barang kepada pembeli.
-                </Text>
-                <Pressable
-                  style={styles.codButton}
-                  onPress={onCreateCod}
-                  disabled={codLoading}
-                >
-                  <Text style={styles.codButtonText}>
-                    {codLoading ? "Please wait..." : "Start COD Transaction"}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <Text style={styles.codDescription}>
-                Menunggu seller memulakan pengesahan COD.
+          {me === conv.seller_id && !listingDeleted && (
+            <Pressable
+              style={styles.codButton}
+              onPress={onCreateCod}
+              disabled={codLoading}
+            >
+              <Text style={styles.codButtonText}>
+                {codLoading ? "Please wait..." : "Start New COD Transaction"}
               </Text>
-            )
-          ) : (
-            <>
-              <Text style={styles.codDescription}>
-                Seller:{" "}
-                {transaction.seller_confirmed_at ? "Confirmed" : "Waiting"}
-              </Text>
-              <Text style={styles.codDescription}>
-                Buyer:{" "}
-                {transaction.buyer_confirmed_at ? "Confirmed" : "Waiting"}
-              </Text>
+            </Pressable>
+          )}
 
-              {transaction.status === "completed" ? (
-                <Text style={styles.codCompleted}>Transaction completed</Text>
-              ) : (
-                <Pressable
-                  style={styles.codButton}
-                  onPress={onConfirmCod}
-                  disabled={
-                    codLoading ||
-                    (me === transaction.seller_id &&
-                      !!transaction.seller_confirmed_at) ||
-                    (me === transaction.buyer_id &&
-                      !!transaction.buyer_confirmed_at)
-                  }
-                >
-                  <Text style={styles.codButtonText}>
-                    {codLoading
-                      ? "Please wait..."
-                      : me === transaction.seller_id
-                        ? transaction.seller_confirmed_at
-                          ? "Handover Confirmed"
-                          : "Confirm Handover"
-                        : transaction.buyer_confirmed_at
-                          ? "Receipt Confirmed"
-                          : "Confirm Received"}
+          {transactions.length === 0 ? (
+            <Text style={styles.codDescription}>
+              {listingDeleted
+                ? "This listing has been deleted. A new COD transaction cannot be started."
+                : me === conv.seller_id
+                  ? "Start a COD transaction when you are ready to hand over the item."
+                  : "Waiting for seller to start a COD transaction."}
+            </Text>
+          ) : (
+            transactions.map((transaction, index) => {
+              const isSeller = me === transaction.seller_id;
+              const confirmed = isSeller
+                ? !!transaction.seller_confirmed_at
+                : !!transaction.buyer_confirmed_at;
+
+              const canConfirm = transaction.status === "pending" && !confirmed;
+
+              return (
+                <View key={transaction.id} style={styles.codTransaction}>
+                  <Text style={styles.codDescription}>
+                    Purchase #{transactions.length - index}
                   </Text>
-                </Pressable>
-              )}
-              <Pressable
-                style={styles.reportButton}
-                onPress={() => {
-                  setReportCategory("other");
-                  setReportDetails("");
-                  setReportSubmitted(false);
-                  setReportModal(true);
-                }}
-              >
-                <Ionicons name="flag-outline" size={17} color="#C0392B" />
-                <Text style={styles.reportButtonText}>Report Transaction</Text>
-              </Pressable>
-            </>
+
+                  <Text style={styles.codDescription}>
+                    Quantity: {transaction.quantity}
+                  </Text>
+
+                  <Text style={styles.codDescription}>
+                    Seller:{" "}
+                    {transaction.seller_confirmed_at ? "Confirmed" : "Waiting"}
+                  </Text>
+
+                  <Text style={styles.codDescription}>
+                    Buyer:{" "}
+                    {transaction.buyer_confirmed_at ? "Confirmed" : "Waiting"}
+                  </Text>
+
+                  {transaction.status === "completed" ? (
+                    <Text style={styles.codCompleted}>
+                      Transaction completed
+                    </Text>
+                  ) : transaction.status === "needs_review" ? (
+                    <Text style={styles.codDescription}>
+                      This transaction is under review. Please wait for the
+                      moderation team.
+                    </Text>
+                  ) : transaction.status === "disputed" ? (
+                    <Text style={styles.codDescription}>
+                      This transaction is disputed.
+                    </Text>
+                  ) : transaction.status === "expired" ? (
+                    <Text style={styles.codDescription}>
+                      This transaction has expired.
+                    </Text>
+                  ) : (
+                    <Pressable
+                      style={styles.codButton}
+                      onPress={() => onConfirmCod(transaction)}
+                      disabled={
+                        codLoading ||
+                        (me === transaction.seller_id &&
+                          !!transaction.seller_confirmed_at) ||
+                        (me === transaction.buyer_id &&
+                          !!transaction.buyer_confirmed_at)
+                      }
+                    >
+                      <Text style={styles.codButtonText}>
+                        {codLoading
+                          ? "Please wait..."
+                          : me === transaction.seller_id
+                            ? transaction.seller_confirmed_at
+                              ? "Handover Confirmed"
+                              : "Confirm Handover"
+                            : transaction.buyer_confirmed_at
+                              ? "Receipt Confirmed"
+                              : "Confirm Received"}
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  {transaction.status === "pending" && (
+                    <Pressable
+                      style={styles.reportButton}
+                      onPress={() => {
+                        setReportTransactionId(transaction.id);
+                        setReportCategory("other");
+                        setReportDetails("");
+                        setReportSubmitted(false);
+                        setReportModal(true);
+                      }}
+                    >
+                      <Ionicons name="flag-outline" size={17} color="#C0392B" />
+                      <Text style={styles.reportButtonText}>
+                        Report Transaction
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })
           )}
         </View>
       )}
@@ -1235,5 +1293,17 @@ const styles = StyleSheet.create({
     fontSize: theme.font.md,
     color: theme.colors.text,
     textAlign: "center",
+  },
+  codTransaction: {
+    gap: 8,
+    paddingTop: 12,
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  deletedListingText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: "#DC2626",
   },
 });

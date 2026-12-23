@@ -22,6 +22,7 @@ type ListingLite = {
   title: string;
   price: number;
   images: string[];
+  deleted_at: string | null;
 } | null;
 
 export type ConversationSummary = {
@@ -38,7 +39,7 @@ export type ConversationSummary = {
 const PERSON = "full_name, avatar_url, is_student_verified";
 
 const SELECT = `id, buyer_id, seller_id, last_message, last_message_at,
-  listing:listings(id, title, price, images),
+  listing:listings(id, title, price, images, deleted_at),
   buyer:profiles!conversations_buyer_id_fkey(${PERSON}),
   seller:profiles!conversations_seller_id_fkey(${PERSON})`;
 
@@ -75,10 +76,21 @@ export async function getOrCreateConversation(
 }
 
 export async function fetchConversations(): Promise<ConversationSummary[]> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw authError;
+  if (!user) throw new Error("User not authenticated");
+
   const { data, error } = await supabase
     .from("conversations")
     .select(SELECT)
     .not("last_message", "is", null)
+    .or(
+      `and(buyer_id.eq.${user.id},buyer_deleted_at.is.null),and(seller_id.eq.${user.id},seller_deleted_at.is.null)`,
+    )
     .order("last_message_at", { ascending: false });
 
   if (error) throw error;
@@ -96,6 +108,14 @@ export async function fetchConversation(
 
   if (error) throw error;
   return data as unknown as ConversationSummary;
+}
+
+export async function hideConversation(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc("hide_conversation", {
+    p_conversation_id: conversationId,
+  });
+
+  if (error) throw error;
 }
 
 export async function fetchUnreadCounts(
@@ -185,6 +205,7 @@ export type CodTransaction = {
   listing_id: string;
   buyer_id: string;
   seller_id: string;
+  quantity: number;
   seller_confirmed_at: string | null;
   buyer_confirmed_at: string | null;
   status: "pending" | "completed" | "disputed" | "needs_review" | "expired";
@@ -214,6 +235,19 @@ export async function submitTransactionReport(
   return data as string;
 }
 
+export async function fetchCodTransactions(
+  conversationId: string,
+): Promise<CodTransaction[]> {
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []) as CodTransaction[];
+}
+
 export async function fetchCodTransaction(
   conversationId: string,
 ): Promise<CodTransaction | null> {
@@ -221,6 +255,9 @@ export async function fetchCodTransaction(
     .from("transactions")
     .select("*")
     .eq("conversation_id", conversationId)
+    .in("status", ["pending", "needs_review"])
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (error) throw error;

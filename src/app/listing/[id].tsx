@@ -8,6 +8,7 @@ import { PriceDisplay } from "@/components/PriceDisplay";
 import { SafetyMenu } from "@/components/SafetyMenu";
 import { Skeleton } from "@/components/Skeleton";
 import { StudentBadge } from "@/components/StudentBadge";
+import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useSaved } from "@/context/SavedContext";
@@ -17,7 +18,18 @@ import {
   getOrCreateConversation,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
-import { deleteListing, fetchListing, setListingStatus } from "@/lib/listings";
+import {
+  deleteListing,
+  fetchListing,
+  restockListing,
+  setListingStatus,
+} from "@/lib/listings";
+import {
+  fetchProductRating,
+  fetchProductReviews,
+  fetchSellerReviews,
+  ProductReview,
+} from "@/lib/reviews";
 import { toast } from "@/lib/toast";
 import { ListingDetail } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
@@ -32,8 +44,8 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  View,
   useWindowDimensions,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -72,6 +84,17 @@ export default function ListingDetailScreen() {
   const [inquiries, setInquiries] = useState<ConversationSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [restockQuantity, setRestockQuantity] = useState("1");
+  const [restocking, setRestocking] = useState(false);
+  const [sellerRating, setSellerRating] = useState({
+    average: 0,
+    count: 0,
+  });
+  const [productRating, setProductRating] = useState({
+    average: 0,
+    count: 0,
+  });
+  const [productReviews, setProductReviews] = useState<ProductReview[]>([]);
 
   // Ambil maklumat listing.
   useEffect(() => {
@@ -89,6 +112,31 @@ export default function ListingDetailScreen() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(() => {
+    if (!item?.seller_id) return;
+
+    let active = true;
+
+    fetchSellerReviews(item.seller_id)
+      .then((reviews) => {
+        if (!active) return;
+
+        const count = reviews.length;
+        const average = count
+          ? reviews.reduce((total, review) => total + review.rating, 0) / count
+          : 0;
+
+        setSellerRating({ average, count });
+      })
+      .catch(() => {
+        if (active) setSellerRating({ average: 0, count: 0 });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [item?.seller_id]);
+
   // Ambil senarai mesej jika listing ini milik pengguna semasa.
   useEffect(() => {
     if (!item || session?.user.id !== item.seller_id) return;
@@ -101,6 +149,42 @@ export default function ListingDetailScreen() {
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
   };
+
+  useEffect(() => {
+    if (!id) return;
+
+    let active = true;
+
+    fetchProductRating(id)
+      .then((result) => {
+        if (active) setProductRating(result);
+      })
+      .catch((error) => {
+        console.warn("Gagal mengambil product rating:", error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+
+    let active = true;
+
+    fetchProductReviews(id)
+      .then((reviews) => {
+        if (active) setProductReviews(reviews);
+      })
+      .catch((error) => {
+        console.warn("Gagal mengambil product reviews:", error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const isOwner = !!item && session?.user.id === item.seller_id;
 
@@ -128,6 +212,15 @@ export default function ListingDetailScreen() {
     if (!item || busy) return;
 
     const next = item.status === "sold" ? "active" : "sold";
+
+    if (
+      next === "active" &&
+      item.listing_type === "stock" &&
+      item.stock_quantity <= 0
+    ) {
+      toast.error("Cannot reactivate: stock quantity is zero");
+      return;
+    }
     setBusy(true);
 
     try {
@@ -141,11 +234,38 @@ export default function ListingDetailScreen() {
     }
   };
 
+  const handleRestock = async () => {
+    if (!item || restocking) return;
+
+    const quantity = Number(restockQuantity);
+
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 999999) {
+      toast.error("Enter a valid quantity (1–999999)");
+      return;
+    }
+
+    setRestocking(true);
+
+    try {
+      await restockListing(item.id, quantity);
+
+      const updated = await fetchListing(item.id);
+      setItem(updated);
+      setRestockQuantity("1");
+
+      toast.success(`${quantity} units added to stock`);
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    } finally {
+      setRestocking(false);
+    }
+  };
+
   const performDelete = async () => {
     if (!item || !isOwner) return;
 
     try {
-      await deleteListing(item.id, item.images);
+      await deleteListing(item.id);
       setDeleteOpen(false);
       toast.success("Listing deleted");
       router.replace("/seller");
@@ -181,10 +301,26 @@ export default function ListingDetailScreen() {
     );
   }
 
-  const unavailable = item.status !== "active";
+  const availableStock = item.stock_quantity - item.reserved_quantity;
+
+  const unavailable =
+    item.status !== "active" ||
+    (item.listing_type === "stock" && availableStock <= 0);
   const inCart = cartIds.has(item.id);
 
   const details: { label: string; value: string }[] = [
+    {
+      label: "Listing Type",
+      value: item.listing_type === "stock" ? "Stock" : "Used (One-off)",
+    },
+    ...(item.listing_type === "stock"
+      ? [
+          {
+            label: "Available Stock",
+            value: `${Math.max(0, availableStock)} units`,
+          },
+        ]
+      : []),
     { label: "Condition", value: CONDITION_LABEL[item.condition] },
     ...(item.category
       ? [{ label: "Category", value: item.category.name }]
@@ -275,12 +411,30 @@ export default function ListingDetailScreen() {
             <PriceDisplay value={item.price} decimals={2} size="lg" />
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.posted}>Posted {timeAgo(item.created_at)}</Text>
+            <View style={styles.ratingRow}>
+              <Ionicons name="star" size={17} color="#F5A623" />
+              <Text style={styles.ratingText}>
+                {productRating.count > 0
+                  ? `${productRating.average.toFixed(1)} (${productRating.count} ${
+                      productRating.count === 1 ? "review" : "reviews"
+                    })`
+                  : "No reviews yet"}
+              </Text>
+            </View>
 
             {item.status === "sold" && (
               <View style={styles.soldBadge}>
                 <Text style={styles.soldText}>Sold</Text>
               </View>
             )}
+
+            {item.listing_type === "stock" &&
+              item.status === "active" &&
+              availableStock <= 0 && (
+                <View style={styles.soldBadge}>
+                  <Text style={styles.soldText}>Out of stock</Text>
+                </View>
+              )}
           </View>
 
           {/* Butiran listing */}
@@ -311,11 +465,72 @@ export default function ListingDetailScreen() {
             </View>
           )}
 
+          {/* Product Reviews */}
+          <View style={styles.section}>
+            <View style={styles.reviewHeader}>
+              <Text style={styles.sectionTitle}>Product Reviews</Text>
+              <Text style={styles.sellerMeta}>
+                {productReviews.length}{" "}
+                {productReviews.length === 1 ? "review" : "reviews"}
+              </Text>
+            </View>
+
+            {productReviews.length === 0 ? (
+              <Text style={styles.sellerMeta}>No product reviews yet.</Text>
+            ) : (
+              productReviews.map((review) => (
+                <View key={review.id} style={styles.productReview}>
+                  <View style={styles.productReviewTop}>
+                    <Avatar
+                      uri={review.buyer?.avatar_url}
+                      name={review.buyer?.full_name}
+                      size={40}
+                    />
+
+                    <View style={styles.productReviewInfo}>
+                      <Text style={styles.sellerName} numberOfLines={1}>
+                        {review.buyer?.full_name ?? "UniHub Buyer"}
+                      </Text>
+
+                      <Text style={styles.sellerMeta}>
+                        {new Date(review.created_at).toLocaleDateString()}
+                      </Text>
+                    </View>
+
+                    <View style={styles.reviewStars}>
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <Ionicons
+                          key={index}
+                          name={index < review.rating ? "star" : "star-outline"}
+                          size={15}
+                          color="#F5A623"
+                        />
+                      ))}
+                    </View>
+                  </View>
+
+                  {!!review.comment && (
+                    <Text style={styles.desc}>{review.comment}</Text>
+                  )}
+                </View>
+              ))
+            )}
+          </View>
+
           {/* Maklumat penjual */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Seller</Text>
 
-            <View style={styles.seller}>
+            <Pressable
+              style={styles.seller}
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({
+                  pathname: "/seller-profile/[id]",
+                  params: { id: item.seller_id },
+                })
+              }
+            >
               <Avatar
                 uri={item.seller?.avatar_url}
                 name={item.seller?.full_name}
@@ -327,19 +542,38 @@ export default function ListingDetailScreen() {
                   <Text style={styles.sellerName} numberOfLines={1}>
                     {item.seller?.full_name ?? "User"}
                   </Text>
+
                   {item.seller?.is_student_verified && <StudentBadge />}
                 </View>
 
                 {(!item.seller?.is_student_verified ||
-                  !!item.seller.university) && (
+                  !!item.seller?.university) && (
                   <Text style={styles.sellerMeta}>
                     {item.seller?.is_student_verified
                       ? item.seller.university
                       : "Not verified as student"}
                   </Text>
                 )}
+
+                <Text style={styles.sellerMeta}>View profile</Text>
+
+                <View style={styles.ratingRow}>
+                  <Ionicons name="star" size={15} color="#F5A623" />
+
+                  <Text style={styles.ratingText}>
+                    {sellerRating.count > 0
+                      ? `${sellerRating.average.toFixed(1)} (${sellerRating.count} reviews)`
+                      : "No reviews yet"}
+                  </Text>
+                </View>
               </View>
-            </View>
+
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={theme.colors.disabled}
+              />
+            </Pressable>
           </View>
 
           {/* Bahagian pengurusan untuk pemilik */}
@@ -360,20 +594,48 @@ export default function ListingDetailScreen() {
                     }
                   />
 
-                  <MenuRow
-                    icon={
-                      item.status === "sold"
-                        ? "refresh-outline"
-                        : "checkmark-done-outline"
-                    }
-                    label={
-                      item.status === "sold"
-                        ? "Reactivate listing"
-                        : "Mark as sold"
-                    }
-                    divider
-                    onPress={toggleSold}
-                  />
+                  {item.listing_type === "stock" && (
+                    <View style={styles.restockSection}>
+                      <Text style={styles.sectionTitle}>Restock inventory</Text>
+
+                      <Text style={styles.sellerMeta}>
+                        Current stock: {item.stock_quantity} units
+                      </Text>
+
+                      <TextField
+                        label="Additional quantity"
+                        value={restockQuantity}
+                        onChangeText={setRestockQuantity}
+                        placeholder="Enter quantity"
+                        keyboardType="number-pad"
+                        maxLength={6}
+                      />
+
+                      <Button
+                        title="Add Stock"
+                        loading={restocking}
+                        disabled={restocking}
+                        onPress={handleRestock}
+                      />
+                    </View>
+                  )}
+
+                  {item.listing_type === "used" && (
+                    <MenuRow
+                      icon={
+                        item.status === "sold"
+                          ? "refresh-outline"
+                          : "checkmark-done-outline"
+                      }
+                      label={
+                        item.status === "sold"
+                          ? "Reactivate listing"
+                          : "Mark as sold"
+                      }
+                      divider
+                      onPress={toggleSold}
+                    />
+                  )}
 
                   <MenuRow
                     icon="trash-outline"
@@ -655,4 +917,54 @@ const styles = StyleSheet.create({
   topActions: { flexDirection: "row", gap: theme.spacing.sm },
   actions: { flexDirection: "row", gap: theme.spacing.md },
   actionHalf: { flex: 1 },
+  ratingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 4,
+  },
+
+  ratingText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+  },
+  restockSection: {
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+  },
+  reviewHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+
+  productReview: {
+    gap: theme.spacing.sm,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: theme.border.width,
+    borderBottomColor: theme.colors.border,
+  },
+
+  productReviewTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+  },
+
+  productReviewInfo: {
+    flex: 1,
+    gap: 2,
+  },
+
+  reviewStars: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
 });

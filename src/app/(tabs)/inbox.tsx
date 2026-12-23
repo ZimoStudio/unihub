@@ -8,13 +8,21 @@ import {
   ConversationSummary,
   fetchConversations,
   fetchUnreadCounts,
+  hideConversation,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const AVATAR = 52;
@@ -120,6 +128,40 @@ export default function Inbox() {
     load().finally(() => setLoading(false));
   };
 
+  const confirmHide = (conversationId: string, name: string) => {
+    Alert.alert(
+      "Hide conversation?",
+      `This conversation with ${name} will be removed from your inbox. The other person can still see it.`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Hide",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await hideConversation(conversationId);
+
+              setItems((current) =>
+                current.filter((item) => item.id !== conversationId),
+              );
+
+              setUnread((current) => {
+                const updated = { ...current };
+                delete updated[conversationId];
+                return updated;
+              });
+            } catch (e) {
+              toast.error(getAuthErrorMessage(e));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <Text style={styles.heading}>Inbox</Text>
@@ -165,6 +207,8 @@ export default function Inbox() {
                     params: { id: item.id },
                   })
                 }
+                onLongPress={() => confirmHide(item.id, name)}
+                delayLongPress={500}
               >
                 <Avatar uri={other?.avatar_url} name={name} size={AVATAR} />
 

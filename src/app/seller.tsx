@@ -108,13 +108,28 @@ export default function MyListings() {
   };
 
   const toggleSold = async (item: MyListing) => {
+    // Hanya listing Used boleh ditukar status secara manual.
+    if (item.listing_type !== "used") return;
+
+    // Listing Used yang sudah berjaya dijual tidak boleh diaktifkan semula.
+    if (item.status === "sold" && item.has_completed_sale) {
+      toast.error("This item has already been sold");
+      return;
+    }
+
     const next = item.status === "sold" ? "active" : "sold";
+
     setBusyId(item.id);
+
     try {
       await setListingStatus(item.id, next);
+
       setListings((prev) =>
-        prev.map((l) => (l.id === item.id ? { ...l, status: next } : l)),
+        prev.map((listing) =>
+          listing.id === item.id ? { ...listing, status: next } : listing,
+        ),
       );
+
       toast.success(next === "sold" ? "Marked as sold" : "Listing reactivated");
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
@@ -135,7 +150,7 @@ export default function MyListings() {
           onPress: async () => {
             setBusyId(item.id);
             try {
-              await deleteListing(item.id, item.images);
+              await deleteListing(item.id);
               setListings((prev) => prev.filter((l) => l.id !== item.id));
               toast.success("Listing deleted");
             } catch (e) {
@@ -266,7 +281,7 @@ export default function MyListings() {
                       title="Edit"
                       variant="outline"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || item.has_completed_sale}
                       onPress={() =>
                         router.push({
                           pathname: "/sell",
@@ -275,17 +290,24 @@ export default function MyListings() {
                       }
                     />
                   </View>
-                  <View style={styles.actionWide}>
-                    <Button
-                      title={
-                        item.status === "sold" ? "Reactivate" : "Mark as sold"
-                      }
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onPress={() => toggleSold(item)}
-                    />
-                  </View>
+
+                  {item.listing_type === "used" &&
+                    !(item.status === "sold" && item.has_completed_sale) && (
+                      <View style={styles.actionWide}>
+                        <Button
+                          title={
+                            item.status === "sold"
+                              ? "Reactivate"
+                              : "Mark as sold"
+                          }
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onPress={() => toggleSold(item)}
+                        />
+                      </View>
+                    )}
+
                   <IconButton
                     icon="trash-outline"
                     label="Delete listing"

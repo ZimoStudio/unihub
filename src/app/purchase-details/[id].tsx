@@ -1,6 +1,11 @@
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
-import { hasReviewedTransaction, submitSellerReview } from "@/lib/reviews";
+import {
+  hasReviewedProductTransaction,
+  hasReviewedTransaction,
+  submitProductReview,
+  submitSellerReview,
+} from "@/lib/reviews";
 import type { PurchaseDetailsData } from "@/lib/transactions";
 import { fetchPurchaseDetails } from "@/lib/transactions";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -32,6 +37,10 @@ export default function PurchaseDetails() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [productReviewed, setProductReviewed] = useState(false);
+  const [productReviewRating, setProductReviewRating] = useState(5);
+  const [productReviewComment, setProductReviewComment] = useState("");
+  const [productReviewLoading, setProductReviewLoading] = useState(false);
 
   // Load transaction
   useEffect(() => {
@@ -111,6 +120,62 @@ export default function PurchaseDetails() {
       setReviewLoading(false);
     }
   };
+
+  const handleSubmitProductReview = async () => {
+    if (!transaction || productReviewLoading) return;
+
+    setProductReviewLoading(true);
+
+    try {
+      await submitProductReview(
+        transaction.id,
+        productReviewRating,
+        productReviewComment,
+      );
+
+      setProductReviewed(true);
+      setProductReviewComment("");
+
+      Alert.alert("Berjaya", "Product review anda telah dihantar.");
+    } catch (e) {
+      Alert.alert(
+        "Gagal",
+        e instanceof Error
+          ? e.message
+          : "Tidak dapat menghantar product review.",
+      );
+    } finally {
+      setProductReviewLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    const checkProductReview = async () => {
+      if (
+        !transaction ||
+        transaction.status !== "completed" ||
+        transaction.buyer_id !== session?.user.id
+      ) {
+        return;
+      }
+
+      try {
+        const result = await hasReviewedProductTransaction(transaction.id);
+
+        if (active) setProductReviewed(result);
+      } catch (e) {
+        console.warn("Gagal menyemak product review:", e);
+      }
+    };
+
+    void checkProductReview();
+
+    return () => {
+      active = false;
+    };
+  }, [transaction, session?.user.id]);
 
   if (loading) {
     return (
@@ -285,6 +350,71 @@ export default function PurchaseDetails() {
                 >
                   <Text style={styles.chatButtonText}>
                     {reviewLoading ? "Submitting..." : "Submit Review"}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+
+        {/* Product Review */}
+        {completed && transaction.buyer_id === session?.user.id && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Rate This Product</Text>
+
+            {productReviewed ? (
+              <Text style={styles.detail}>
+                ✓ Thank you! You have submitted your product review.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.detail}>
+                  How would you rate this product?
+                </Text>
+
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Pressable
+                      key={star}
+                      onPress={() => setProductReviewRating(star)}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 30,
+                          color:
+                            star <= productReviewRating
+                              ? "#F5A623"
+                              : theme.colors.border,
+                        }}
+                      >
+                        ★
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <TextInput
+                  style={styles.reviewInput}
+                  placeholder="Write your product review (optional)"
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={productReviewComment}
+                  onChangeText={setProductReviewComment}
+                  multiline
+                  maxLength={1000}
+                />
+
+                <Pressable
+                  style={[
+                    styles.chatButton,
+                    productReviewLoading && { opacity: 0.6 },
+                  ]}
+                  onPress={handleSubmitProductReview}
+                  disabled={productReviewLoading}
+                >
+                  <Text style={styles.chatButtonText}>
+                    {productReviewLoading
+                      ? "Submitting..."
+                      : "Submit Product Review"}
                   </Text>
                 </Pressable>
               </>
