@@ -1,18 +1,20 @@
 import { Avatar } from "@/components/Avatar";
 import { IconButton } from "@/components/IconButton";
+import { ListingCard } from "@/components/ListingCard";
 import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { fetchSellerReviews, type SellerReview } from "@/lib/reviews";
 import { supabase } from "@/lib/supabase";
+import { Listing } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -25,6 +27,10 @@ type SellerProfile = {
   created_at: string;
 };
 
+type SellerListing = Listing & {
+  status: "active" | "sold" | "hidden";
+};
+
 export default function SellerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -33,6 +39,7 @@ export default function SellerProfileScreen() {
   const [reviews, setReviews] = useState<SellerReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [listings, setListings] = useState<SellerListing[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -45,7 +52,7 @@ export default function SellerProfileScreen() {
       }
 
       try {
-        const [profileResult, reviewResult] = await Promise.all([
+        const [profileResult, reviewResult, listingResult] = await Promise.all([
           supabase
             .from("profiles")
             .select(
@@ -53,14 +60,27 @@ export default function SellerProfileScreen() {
             )
             .eq("id", id)
             .single(),
+
           fetchSellerReviews(id),
+
+          supabase
+            .from("listings")
+            .select(
+              "id, title, price, images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, status, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
+            )
+            .eq("seller_id", id)
+            .is("deleted_at", null)
+            .in("status", ["active", "sold"])
+            .order("created_at", { ascending: false }),
         ]);
 
         if (profileResult.error) throw profileResult.error;
+        if (listingResult.error) throw listingResult.error;
 
         if (active) {
           setProfile(profileResult.data as SellerProfile);
           setReviews(reviewResult);
+          setListings((listingResult.data ?? []) as unknown as SellerListing[]);
         }
       } catch (e) {
         console.error("Failed to load seller profile:", e);
@@ -89,6 +109,25 @@ export default function SellerProfileScreen() {
         year: "numeric",
       })
     : null;
+
+  const availableListings = listings.filter((item) => {
+    if (item.status !== "active") return false;
+
+    if (item.listing_type === "stock") {
+      return item.stock_quantity - item.reserved_quantity > 0;
+    }
+
+    return true;
+  });
+
+  const soldListings = listings.filter((item) => {
+    if (item.status === "sold") return true;
+
+    return (
+      item.listing_type === "stock" &&
+      item.stock_quantity - item.reserved_quantity <= 0
+    );
+  });
 
   if (loading) {
     return (
@@ -203,6 +242,68 @@ export default function SellerProfileScreen() {
               </Text>
             </View>
           </View>
+        </View>
+
+        {/* Available listings */}
+        <View style={styles.productsSection}>
+          <Text style={styles.sectionTitle}>
+            Available Items ({availableListings.length})
+          </Text>
+
+          {availableListings.length === 0 ? (
+            <Text style={styles.muted}>No available items.</Text>
+          ) : (
+            <View style={styles.productsGrid}>
+              {availableListings.map((item) => (
+                <View key={item.id} style={styles.productCell}>
+                  <ListingCard
+                    item={item}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/listing/[id]",
+                        params: { id: item.id },
+                      })
+                    }
+                  />
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Sold listings */}
+        <View style={styles.productsSection}>
+          <Text style={styles.sectionTitle}>
+            Sold / Out of Stock ({soldListings.length})
+          </Text>
+
+          {soldListings.length === 0 ? (
+            <Text style={styles.muted}>No sold items yet.</Text>
+          ) : (
+            <View style={styles.productsGrid}>
+              {soldListings.map((item) => (
+                <View key={item.id} style={styles.productCell}>
+                  <View style={styles.soldProduct}>
+                    <ListingCard
+                      item={item}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/listing/[id]",
+                          params: { id: item.id },
+                        })
+                      }
+                    />
+
+                    <View style={styles.soldBadge}>
+                      <Text style={styles.soldBadgeText}>
+                        {item.listing_type === "used" ? "SOLD" : "OUT OF STOCK"}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Reviews list */}
@@ -401,5 +502,40 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.heading,
     fontSize: theme.font.md,
     color: theme.colors.text,
+  },
+  productsSection: {
+    gap: theme.spacing.md,
+  },
+
+  productsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    marginHorizontal: -theme.spacing.sm,
+  },
+
+  productCell: {
+    width: "50%",
+    paddingHorizontal: theme.spacing.sm,
+    paddingBottom: theme.spacing.lg,
+  },
+
+  soldProduct: {
+    position: "relative",
+  },
+
+  soldBadge: {
+    position: "absolute",
+    top: theme.spacing.sm,
+    left: theme.spacing.sm,
+    backgroundColor: theme.colors.danger,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: theme.radius.sm,
+  },
+
+  soldBadgeText: {
+    color: "#FFFFFF",
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
   },
 });
