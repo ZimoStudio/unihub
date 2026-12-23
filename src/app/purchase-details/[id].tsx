@@ -26,7 +26,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function PurchaseDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
 
   const [transaction, setTransaction] = useState<PurchaseDetailsData | null>(
     null,
@@ -100,7 +100,7 @@ export default function PurchaseDetails() {
 
   // Submit seller review
   const handleSubmitReview = async () => {
-    if (!transaction || reviewLoading) return;
+    if (isReadOnly || !transaction || reviewLoading) return;
 
     setReviewLoading(true);
 
@@ -122,7 +122,7 @@ export default function PurchaseDetails() {
   };
 
   const handleSubmitProductReview = async () => {
-    if (!transaction || productReviewLoading) return;
+    if (isReadOnly || !transaction || productReviewLoading) return;
 
     setProductReviewLoading(true);
 
@@ -305,7 +305,12 @@ export default function PurchaseDetails() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Rate Your Seller</Text>
 
-            {reviewed ? (
+            {isReadOnly ? (
+              <Text style={styles.detail}>
+                Your account is in read-only mode. You can view reviews but
+                cannot submit one.
+              </Text>
+            ) : reviewed ? (
               <Text style={styles.detail}>
                 ✓ Thank you! You have submitted your review.
               </Text>
@@ -362,7 +367,12 @@ export default function PurchaseDetails() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Rate This Product</Text>
 
-            {productReviewed ? (
+            {isReadOnly ? (
+              <Text style={styles.detail}>
+                Your account is in read-only mode. You can view reviews but
+                cannot submit one.
+              </Text>
+            ) : productReviewed ? (
               <Text style={styles.detail}>
                 ✓ Thank you! You have submitted your product review.
               </Text>

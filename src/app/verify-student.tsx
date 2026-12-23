@@ -3,6 +3,7 @@ import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
+import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
   requestStudentOtp,
@@ -206,7 +207,28 @@ function CodeStep({
 
 export default function VerifyStudent() {
   const router = useRouter();
+  const { isReadOnly } = useAuth();
   const [email, setEmail] = useState<string | null>(null);
+
+  if (isReadOnly) {
+    return (
+      <Screen align="top">
+        <View style={styles.header}>
+          <IconButton
+            icon="arrow-back"
+            label="Go back"
+            onPress={() => router.replace("/profile")}
+          />
+          <Text style={styles.title}>Verify student status</Text>
+        </View>
+
+        <Text style={styles.hint}>
+          Student verification is unavailable while your account is in read-only
+          mode.
+        </Text>
+      </Screen>
+    );
+  }
 
   return (
     <Screen align="top">

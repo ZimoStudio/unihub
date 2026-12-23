@@ -47,7 +47,7 @@ function PurchaseTile({
 }
 
 export default function Profile() {
-  const { session, isAdmin } = useAuth();
+  const { session, isAdmin, isReadOnly } = useAuth();
   const router = useRouter();
   const userId = session?.user.id;
 
@@ -198,6 +198,20 @@ export default function Profile() {
             </View>
           </View>
 
+          {isReadOnly && (
+            <View style={styles.readOnlyNotice}>
+              <Ionicons
+                name="lock-closed-outline"
+                size={16}
+                color={theme.colors.textMuted}
+              />
+              <Text style={styles.muted}>
+                Your account is in read-only mode. You can browse UniHub, but
+                account changes and transactions are disabled.
+              </Text>
+            </View>
+          )}
+
           <View style={styles.contact}>
             <View style={styles.contactRow}>
               <Ionicons
@@ -221,19 +235,23 @@ export default function Profile() {
             )}
           </View>
 
-          {features.studentVerification && !profile?.is_student_verified && (
+          {!isReadOnly &&
+            features.studentVerification &&
+            !profile?.is_student_verified && (
+              <Button
+                title="Verify student status"
+                variant="secondary"
+                onPress={() => router.push("/verify-student")}
+              />
+            )}
+
+          {!isReadOnly && (
             <Button
-              title="Verify student status"
-              variant="secondary"
-              onPress={() => router.push("/verify-student")}
+              title="Edit profile"
+              variant="outline"
+              onPress={() => router.push("/edit-profile")}
             />
           )}
-
-          <Button
-            title="Edit profile"
-            variant="outline"
-            onPress={() => router.push("/edit-profile")}
-          />
 
           {isAdmin && (
             <Button
@@ -424,5 +442,15 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: theme.colors.text,
     textAlign: "center",
+  },
+  readOnlyNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.background,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
   },
 });

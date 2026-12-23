@@ -9,6 +9,7 @@ import { BannerSlide, PromoBanner } from "@/components/PromoBanner";
 import { SearchBar } from "@/components/SearchBar";
 import { theme } from "@/constants/appTheme";
 import { features } from "@/constants/features";
+import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
   Category,
@@ -39,6 +40,7 @@ const SKELETON_ROWS: Row[] = Array.from({ length: 6 }, (_, i) => ({
 
 export default function Home() {
   const router = useRouter();
+  const { isReadOnly } = useAuth();
   const [items, setItems] = useState<Listing[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,15 +117,19 @@ export default function Home() {
   ];
 
   const slides: BannerSlide[] = [
-    {
-      id: "sell",
-      title: "Sell your pre-loved items",
-      subtitle: "Turn old textbooks and gadgets into cash.",
-      cta: "Start selling",
-      icon: "pricetags",
-      onPress: () => router.push("/sell"),
-    },
-    ...(features.studentVerification && verified === false
+    ...(!isReadOnly
+      ? [
+          {
+            id: "sell",
+            title: "Sell your pre-loved items",
+            subtitle: "Turn old textbooks and gadgets into cash.",
+            cta: "Start selling",
+            icon: "pricetags" as const,
+            onPress: () => router.push("/sell"),
+          },
+        ]
+      : []),
+    ...(!isReadOnly && features.studentVerification && verified === false
       ? [
           {
             id: "verify",
@@ -246,9 +252,13 @@ export default function Home() {
             <EmptyState
               icon="pricetags-outline"
               title="No listings yet"
-              message="Be the first to post an item."
-              actionLabel="Post an item"
-              onAction={() => router.push("/sell")}
+              message={
+                isReadOnly
+                  ? "There are no listings available yet."
+                  : "Be the first to post an item."
+              }
+              actionLabel={isReadOnly ? undefined : "Post an item"}
+              onAction={isReadOnly ? undefined : () => router.push("/sell")}
             />
           )
         }

@@ -51,7 +51,7 @@ type Photo = { uri: string; remote: boolean };
 export default function Sell() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = !!id;
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const router = useRouter();
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -115,6 +115,10 @@ export default function Sell() {
   }, [id]);
 
   const pickImages = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     const remaining = MAX_IMAGES - photos.length;
     if (remaining <= 0) {
       toast.info(`Maximum ${MAX_IMAGES} photos allowed`);
@@ -155,6 +159,11 @@ export default function Sell() {
       : router.replace("/seller");
 
   const onSubmit = async (values: ListingFormValues) => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
+
     const userId = session?.user.id;
     if (!userId) return;
 
@@ -446,6 +455,7 @@ export default function Sell() {
           title={editing ? "Save changes" : "List item"}
           onPress={handleSubmit(onSubmit)}
           loading={isSubmitting}
+          disabled={isReadOnly || isSubmitting}
         />
         {!!progress && <Text style={styles.progress}>{progress}…</Text>}
       </View>

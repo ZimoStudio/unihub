@@ -42,40 +42,32 @@ export function ListingCard({
       accessibilityLabel={`${item.title}, RM ${Number(item.price).toFixed(0)}`}
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
     >
-      {cover ? (
-        <Image
-          source={{ uri: cover }}
-          style={styles.image}
-          contentFit="cover"
-          transition={150}
-        />
-      ) : (
-        <View>
-          {cover ? (
-            <Image
-              source={{ uri: cover }}
-              style={styles.image}
-              contentFit="cover"
-              transition={150}
-            />
-          ) : (
-            <View style={[styles.image, styles.noImage]}>
-              <Ionicons
-                name="image-outline"
-                size={28}
-                color={theme.colors.disabled}
-              />
-            </View>
-          )}
-          <View style={styles.heart}>
-            <FavoriteButton
-              listingId={item.id}
-              sellerId={item.seller_id}
-              size={34}
+      <View>
+        {cover ? (
+          <Image
+            source={{ uri: cover }}
+            style={styles.image}
+            contentFit="cover"
+            transition={150}
+          />
+        ) : (
+          <View style={[styles.image, styles.noImage]}>
+            <Ionicons
+              name="image-outline"
+              size={28}
+              color={theme.colors.disabled}
             />
           </View>
+        )}
+
+        <View style={styles.heart}>
+          <FavoriteButton
+            listingId={item.id}
+            sellerId={item.seller_id}
+            size={34}
+          />
         </View>
-      )}
+      </View>
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={2}>

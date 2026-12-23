@@ -73,7 +73,7 @@ function timeAgo(iso: string) {
 export default function ListingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const { width } = useWindowDimensions();
   const { cartIds, toggleCart } = useSaved();
 
@@ -189,6 +189,10 @@ export default function ListingDetailScreen() {
   const isOwner = !!item && session?.user.id === item.seller_id;
 
   const onContact = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!session || !item) return;
 
     setContacting(true);
@@ -209,6 +213,10 @@ export default function ListingDetailScreen() {
   };
 
   const toggleSold = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!item || busy) return;
 
     const next = item.status === "sold" ? "active" : "sold";
@@ -235,6 +243,10 @@ export default function ListingDetailScreen() {
   };
 
   const handleRestock = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!item || restocking) return;
 
     const quantity = Number(restockQuantity);
@@ -262,6 +274,10 @@ export default function ListingDetailScreen() {
   };
 
   const performDelete = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!item || !isOwner) return;
 
     try {
@@ -579,73 +595,77 @@ export default function ListingDetailScreen() {
           {/* Bahagian pengurusan untuk pemilik */}
           {isOwner && (
             <>
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Manage listing</Text>
+              {!isReadOnly && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Manage listing</Text>
 
-                <View style={styles.manage}>
-                  <MenuRow
-                    icon="create-outline"
-                    label="Edit listing"
-                    onPress={() =>
-                      router.push({
-                        pathname: "/sell",
-                        params: { id: item.id },
-                      })
-                    }
-                  />
-
-                  {item.listing_type === "stock" && (
-                    <View style={styles.restockSection}>
-                      <Text style={styles.sectionTitle}>Restock inventory</Text>
-
-                      <Text style={styles.sellerMeta}>
-                        Current stock: {item.stock_quantity} units
-                      </Text>
-
-                      <TextField
-                        label="Additional quantity"
-                        value={restockQuantity}
-                        onChangeText={setRestockQuantity}
-                        placeholder="Enter quantity"
-                        keyboardType="number-pad"
-                        maxLength={6}
-                      />
-
-                      <Button
-                        title="Add Stock"
-                        loading={restocking}
-                        disabled={restocking}
-                        onPress={handleRestock}
-                      />
-                    </View>
-                  )}
-
-                  {item.listing_type === "used" && (
+                  <View style={styles.manage}>
                     <MenuRow
-                      icon={
-                        item.status === "sold"
-                          ? "refresh-outline"
-                          : "checkmark-done-outline"
+                      icon="create-outline"
+                      label="Edit listing"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/sell",
+                          params: { id: item.id },
+                        })
                       }
-                      label={
-                        item.status === "sold"
-                          ? "Reactivate listing"
-                          : "Mark as sold"
-                      }
-                      divider
-                      onPress={toggleSold}
                     />
-                  )}
 
-                  <MenuRow
-                    icon="trash-outline"
-                    label="Delete listing"
-                    destructive
-                    divider
-                    onPress={() => setDeleteOpen(true)}
-                  />
+                    {item.listing_type === "stock" && (
+                      <View style={styles.restockSection}>
+                        <Text style={styles.sectionTitle}>
+                          Restock inventory
+                        </Text>
+
+                        <Text style={styles.sellerMeta}>
+                          Current stock: {item.stock_quantity} units
+                        </Text>
+
+                        <TextField
+                          label="Additional quantity"
+                          value={restockQuantity}
+                          onChangeText={setRestockQuantity}
+                          placeholder="Enter quantity"
+                          keyboardType="number-pad"
+                          maxLength={6}
+                        />
+
+                        <Button
+                          title="Add Stock"
+                          loading={restocking}
+                          disabled={restocking}
+                          onPress={handleRestock}
+                        />
+                      </View>
+                    )}
+
+                    {item.listing_type === "used" && (
+                      <MenuRow
+                        icon={
+                          item.status === "sold"
+                            ? "refresh-outline"
+                            : "checkmark-done-outline"
+                        }
+                        label={
+                          item.status === "sold"
+                            ? "Reactivate listing"
+                            : "Mark as sold"
+                        }
+                        divider
+                        onPress={toggleSold}
+                      />
+                    )}
+
+                    <MenuRow
+                      icon="trash-outline"
+                      label="Delete listing"
+                      destructive
+                      divider
+                      onPress={() => setDeleteOpen(true)}
+                    />
+                  </View>
                 </View>
-              </View>
+              )}
 
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>
@@ -701,20 +721,31 @@ export default function ListingDetailScreen() {
       {/* Bar tindakan di bahagian bawah */}
       <SafeAreaView edges={["bottom"]} style={styles.bottom}>
         {isOwner ? (
-          <Button
-            title="Edit listing"
-            onPress={() =>
-              router.push({ pathname: "/sell", params: { id: item.id } })
-            }
-          />
+          isReadOnly ? (
+            <Text style={styles.ownerNote}>
+              Your account is in read-only mode. You can view your listing but
+              cannot edit it.
+            </Text>
+          ) : (
+            <Button
+              title="Edit listing"
+              onPress={() =>
+                router.push({ pathname: "/sell", params: { id: item.id } })
+              }
+            />
+          )
         ) : (
           <View style={styles.actions}>
             <View style={styles.actionHalf}>
               <Button
                 title={inCart ? "View cart" : "Add to cart"}
                 variant="outline"
-                disabled={unavailable}
+                disabled={unavailable || isReadOnly}
                 onPress={async () => {
+                  if (isReadOnly) {
+                    toast.error("Your account is in read-only mode.");
+                    return;
+                  }
                   if (inCart) {
                     router.push("/cart");
                   } else if (await toggleCart(item.id)) {
@@ -727,7 +758,7 @@ export default function ListingDetailScreen() {
               <Button
                 title={unavailable ? "Unavailable" : "Contact seller"}
                 loading={contacting}
-                disabled={unavailable}
+                disabled={unavailable || isReadOnly}
                 onPress={onContact}
               />
             </View>

@@ -1,18 +1,24 @@
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
+  AdminListingDetails,
+  AdminListingStatus,
   AdminUserReport,
+  fetchAdminListingDetails,
+  fetchAdminListingStatuses,
   fetchAdminUserReports,
+  moderateListing,
   updateAdminUserReport,
 } from "@/lib/safety";
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
-import { Redirect } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -79,6 +85,7 @@ const TRANSACTION_OPTIONS: {
 
 export default function AdminReportsScreen() {
   const { isAdmin, loading: authLoading, session } = useAuth();
+  const router = useRouter();
 
   const [reports, setReports] = useState<TransactionReport[]>([]);
   const [userReports, setUserReports] = useState<AdminUserReport[]>([]);
@@ -90,6 +97,13 @@ export default function AdminReportsScreen() {
   );
   const [userAdminNote, setUserAdminNote] = useState("");
   const [savingUserReport, setSavingUserReport] = useState(false);
+  const [listingStatuses, setListingStatuses] = useState<
+    Record<string, AdminListingStatus>
+  >({});
+  const [listingDetails, setListingDetails] = useState<
+    Record<string, AdminListingDetails>
+  >({});
+  const [savingListingId, setSavingListingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -117,14 +131,25 @@ export default function AdminReportsScreen() {
     try {
       const data = await fetchAdminUserReports();
       setUserReports(data);
+
+      const listingIds = [
+        ...new Set(
+          data
+            .map((report) => report.listing_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+
+      const statuses = await fetchAdminListingStatuses(listingIds);
+      setListingStatuses(statuses);
+      const details = await fetchAdminListingDetails(listingIds);
+      setListingDetails(details);
     } catch (error) {
       console.error("Load user reports error:", error);
-
       const message =
         typeof error === "object" && error !== null && "message" in error
           ? String(error.message)
           : String(error);
-
       Alert.alert("Unable to load user reports", message);
     }
   }, []);
@@ -443,6 +468,40 @@ export default function AdminReportsScreen() {
     );
   };
 
+  const handleModerateListing = async (
+    listingId: string,
+    action: "hide" | "restore",
+  ) => {
+    try {
+      setSavingListingId(listingId);
+
+      const newStatus = await moderateListing(listingId, action);
+
+      setListingStatuses((current) => ({
+        ...current,
+        [listingId]: newStatus,
+      }));
+
+      Alert.alert(
+        "Success",
+        action === "hide"
+          ? "Listing has been hidden from buyers."
+          : `Listing restored with status: ${newStatus}.`,
+      );
+    } catch (error) {
+      console.error("Moderate listing error:", error);
+
+      const message =
+        typeof error === "object" && error !== null && "message" in error
+          ? String(error.message)
+          : String(error);
+
+      Alert.alert("Unable to moderate listing", message);
+    } finally {
+      setSavingListingId(null);
+    }
+  };
+
   const renderUserReport = ({ item }: { item: AdminUserReport }) => {
     const statusColor =
       item.status === "open"
@@ -452,6 +511,13 @@ export default function AdminReportsScreen() {
           : theme.colors.danger;
 
     const isSelected = selectedUserReport === item.id;
+    const listingStatus = item.listing_id
+      ? listingStatuses[item.listing_id]
+      : undefined;
+    const listing = item.listing_id
+      ? listingDetails[item.listing_id]
+      : undefined;
+    const isSavingListing = savingListingId === item.listing_id;
 
     return (
       <View style={styles.reportCard}>
@@ -478,6 +544,36 @@ export default function AdminReportsScreen() {
           </View>
         </View>
 
+        {item.listing_id && (
+          <View style={styles.productInfo}>
+            {listing?.images?.[0] ? (
+              <Image
+                source={{ uri: listing.images[0] }}
+                style={styles.productImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.productImagePlaceholder}>
+                <Ionicons
+                  name="image-outline"
+                  size={28}
+                  color={theme.colors.textMuted}
+                />
+              </View>
+            )}
+
+            <View style={styles.productInfoText}>
+              <Text style={styles.productLabel}>REPORTED PRODUCT</Text>
+              <Text style={styles.productTitle}>
+                {listing?.title ?? "Loading product details..."}
+              </Text>
+              <Text style={styles.reportDate}>
+                Seller ID: {listing?.seller_id ?? "Loading..."}
+              </Text>
+            </View>
+          </View>
+        )}
+
         <Text style={styles.detailsHeading}>Report details</Text>
         <Text style={styles.details}>
           {item.details || "No additional details provided."}
@@ -488,7 +584,39 @@ export default function AdminReportsScreen() {
         </Text>
 
         {item.listing_id && (
-          <Text style={styles.reportDate}>Listing ID: {item.listing_id}</Text>
+          <>
+            <Text style={styles.reportDate}>Listing ID: {item.listing_id}</Text>
+
+            <Text style={styles.reportDate}>
+              Listing status: {(listingStatus ?? "Loading...").toUpperCase()}
+            </Text>
+
+            {listingStatus && (
+              <TouchableOpacity
+                style={[
+                  styles.manageButton,
+                  isSavingListing && styles.disabled,
+                ]}
+                disabled={isSavingListing}
+                onPress={() =>
+                  handleModerateListing(
+                    item.listing_id!,
+                    listingStatus === "hidden" ? "restore" : "hide",
+                  )
+                }
+              >
+                {isSavingListing ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.manageButtonText}>
+                    {listingStatus === "hidden"
+                      ? "Restore Listing"
+                      : "Hide Listing"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </>
         )}
 
         {item.admin_note && (
@@ -581,6 +709,21 @@ export default function AdminReportsScreen() {
         }
         ListHeaderComponent={
           <View>
+            {/* Back button di baris paling atas */}
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => router.back()}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name="arrow-back"
+                size={18}
+                color={theme.colors.primary}
+              />
+              <Text style={styles.backButtonText}>Back</Text>
+            </TouchableOpacity>
+
+            {/* Header utama */}
             <View style={styles.header}>
               <View style={styles.headerIcon}>
                 <Ionicons
@@ -598,8 +741,25 @@ export default function AdminReportsScreen() {
                     ? "Manage transaction reports"
                     : "Manage user and listing reports"}
                 </Text>
+
+                <View style={styles.manageAccountRow}>
+                  <TouchableOpacity
+                    style={styles.manageButton}
+                    onPress={() => router.push("/admin/account-moderation")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name="people-outline"
+                      size={18}
+                      color={theme.colors.white}
+                    />
+                    <Text style={styles.manageButtonText}>Manage Accounts</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
+
+            {/* Kekalkan ScrollView filters dan kandungan selepas ini */}
 
             <ScrollView
               horizontal
@@ -778,7 +938,7 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: theme.spacing.md,
     marginBottom: theme.spacing.xl,
   },
@@ -1133,5 +1293,67 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: theme.spacing.sm,
     right: theme.spacing.lg,
+  },
+  productInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    backgroundColor: theme.colors.background,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+  },
+  productImage: {
+    width: 84,
+    height: 84,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.border,
+  },
+  productImagePlaceholder: {
+    width: 84,
+    height: 84,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  productInfoText: {
+    flex: 1,
+    gap: 4,
+  },
+  productLabel: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.primary,
+  },
+  productTitle: {
+    fontSize: theme.font.md,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.text,
+  },
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    height: 38,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primarySoft,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    marginBottom: theme.spacing.md,
+  },
+
+  backButtonText: {
+    fontSize: theme.font.sm,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.primary,
+  },
+  manageAccountRow: {
+    width: "100%",
+    alignItems: "flex-end",
   },
 });

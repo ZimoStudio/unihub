@@ -21,7 +21,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 export default function EditProfile() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const userId = session?.user.id;
 
   const [loading, setLoading] = useState(true);
@@ -54,6 +54,7 @@ export default function EditProfile() {
   }, []);
 
   const pickAvatar = async () => {
+    if (isReadOnly) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: true,
@@ -64,7 +65,10 @@ export default function EditProfile() {
   };
 
   const onSubmit = async (values: ProfileFormValues) => {
-    if (!userId) return;
+    if (isReadOnly || !userId) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     try {
       const avatarUrl = newAvatarUri
         ? await uploadAvatar(newAvatarUri, userId)
@@ -115,22 +119,28 @@ export default function EditProfile() {
       {header}
 
       <View style={styles.avatarBlock}>
-        <Pressable
-          onPress={pickAvatar}
-          accessibilityRole="button"
-          accessibilityLabel="Change profile photo"
-        >
+        {isReadOnly ? (
           <Avatar uri={preview} name={name} size={104} />
-          <View style={styles.camera}>
-            <Ionicons name="camera" size={16} color={theme.colors.white} />
-          </View>
-        </Pressable>
-        <Button
-          title={preview ? "Change photo" : "Add photo"}
-          variant="secondary"
-          size="sm"
-          onPress={pickAvatar}
-        />
+        ) : (
+          <Pressable
+            onPress={pickAvatar}
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
+          >
+            <Avatar uri={preview} name={name} size={104} />
+            <View style={styles.camera}>
+              <Ionicons name="camera" size={16} color={theme.colors.white} />
+            </View>
+          </Pressable>
+        )}
+        {!isReadOnly && (
+          <Button
+            title={preview ? "Change photo" : "Add photo"}
+            variant="secondary"
+            size="sm"
+            onPress={pickAvatar}
+          />
+        )}
       </View>
 
       <Controller
@@ -138,6 +148,7 @@ export default function EditProfile() {
         name="fullName"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
+            editable={!isReadOnly}
             label="Full name"
             value={value}
             onChangeText={onChange}
@@ -153,6 +164,7 @@ export default function EditProfile() {
         name="phone"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextField
+            editable={!isReadOnly}
             label="Phone (optional)"
             placeholder="012-345 6789"
             value={value}
@@ -170,11 +182,18 @@ export default function EditProfile() {
         to share it later.
       </Text>
 
-      <Button
-        title="Save changes"
-        onPress={handleSubmit(onSubmit)}
-        loading={isSubmitting}
-      />
+      {!isReadOnly ? (
+        <Button
+          title="Save changes"
+          onPress={handleSubmit(onSubmit)}
+          loading={isSubmitting}
+        />
+      ) : (
+        <Text style={styles.note}>
+          Your account is in read-only mode. You can view your profile but
+          cannot make changes.
+        </Text>
+      )}
     </Screen>
   );
 }

@@ -7,9 +7,9 @@ import { Pressable, StyleSheet } from "react-native";
 type Props = { listingId: string; sellerId: string; size?: number };
 
 export function FavoriteButton({ listingId, sellerId, size = 36 }: Props) {
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const { favoriteIds, toggleFavorite } = useSaved();
-  if (!session || session.user.id === sellerId) return null;
+  if (!session || isReadOnly || session.user.id === sellerId) return null;
 
   const saved = favoriteIds.has(listingId);
   return (

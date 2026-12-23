@@ -42,12 +42,14 @@ function ItemRow({
   image,
   unavailable,
   onRemove,
+  isReadOnly,
 }: {
   title: string;
   price?: number;
   image?: string;
   unavailable?: boolean;
   onRemove: () => void;
+  isReadOnly: boolean;
 }) {
   return (
     <View style={styles.item}>
@@ -75,19 +77,21 @@ function ItemRow({
         </Text>
         {price !== undefined && <PriceDisplay value={price} decimals={2} />}
       </View>
-      <IconButton
-        icon="close"
-        label="Remove from cart"
-        size={40}
-        onPress={onRemove}
-      />
+      {!isReadOnly && (
+        <IconButton
+          icon="close"
+          label="Remove from cart"
+          size={40}
+          onPress={onRemove}
+        />
+      )}
     </View>
   );
 }
 
 export default function Cart() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const me = session?.user.id;
   const { cartIds, toggleCart } = useSaved();
 
@@ -142,7 +146,7 @@ export default function Cart() {
 
   // Mesti melempar ralat jika gagal: ConfirmSheet memaparkannya
   const send = async () => {
-    if (!target || !me) return;
+    if (isReadOnly || !target || !me) return;
     const convId = await getOrCreateConversation(
       target.items[0].id,
       target.sellerId,
@@ -211,6 +215,7 @@ export default function Cart() {
                     price={it.price}
                     image={it.images[0]}
                     onRemove={() => toggleCart(it.id)}
+                    isReadOnly={isReadOnly}
                   />
                 ))}
 
@@ -225,7 +230,11 @@ export default function Cart() {
                   <View style={styles.groupAction}>
                     <Button
                       title="Message seller"
-                      onPress={() => openSheet(g)}
+                      disabled={isReadOnly}
+                      onPress={() => {
+                        if (isReadOnly) return;
+                        openSheet(g);
+                      }}
                     />
                   </View>
                 </View>
@@ -241,6 +250,7 @@ export default function Cart() {
                     title="This item was sold or removed"
                     unavailable
                     onRemove={() => toggleCart(r.listing_id)}
+                    isReadOnly={isReadOnly}
                   />
                 ))}
               </View>
@@ -266,7 +276,7 @@ export default function Cart() {
       </ScrollView>
 
       <ConfirmSheet
-        visible={sheetOpen}
+        visible={sheetOpen && !isReadOnly}
         onClose={() => setSheetOpen(false)}
         title="Message seller"
         icon="chatbubble-ellipses-outline"

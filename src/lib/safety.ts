@@ -134,3 +134,104 @@ export async function updateAdminUserReport(input: {
 
   if (error) throw error;
 }
+
+export async function moderateListing(
+  listingId: string,
+  action: "hide" | "restore",
+): Promise<"hidden" | "active" | "sold"> {
+  const { data, error } = await supabase.rpc("admin_moderate_listing", {
+    p_listing_id: listingId,
+    p_action: action,
+  });
+
+  if (error) throw error;
+
+  return data as "hidden" | "active" | "sold";
+}
+
+export type AdminListingStatus = "active" | "sold" | "hidden";
+
+export async function fetchAdminListingStatuses(
+  listingIds: string[],
+): Promise<Record<string, AdminListingStatus>> {
+  const uniqueIds = [...new Set(listingIds.filter(Boolean))];
+
+  if (uniqueIds.length === 0) return {};
+
+  const { data, error } = await supabase.rpc("admin_get_listing_statuses", {
+    p_listing_ids: uniqueIds,
+  });
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as {
+    listing_id: string;
+    status: AdminListingStatus;
+  }[];
+
+  return Object.fromEntries(rows.map((item) => [item.listing_id, item.status]));
+}
+
+export type AdminListingDetails = {
+  listing_id: string;
+  title: string;
+  images: string[] | null;
+  seller_id: string;
+};
+
+export async function fetchAdminListingDetails(
+  listingIds: string[],
+): Promise<Record<string, AdminListingDetails>> {
+  const uniqueIds = [...new Set(listingIds.filter(Boolean))];
+
+  if (uniqueIds.length === 0) return {};
+
+  const { data, error } = await supabase.rpc("admin_get_listing_details", {
+    p_listing_ids: uniqueIds,
+  });
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as AdminListingDetails[];
+
+  return Object.fromEntries(rows.map((item) => [item.listing_id, item]));
+}
+
+export type AdminModerationUser = {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  created_at: string;
+  email: string | null;
+  student_email: string | null;
+  phone: string | null;
+  status: "active" | "read_only" | "blocked";
+  reason: string | null;
+  suspended_until: string | null;
+};
+
+export async function searchAdminUsers(
+  query: string,
+  category:
+    | "name"
+    | "matric"
+    | "student_email"
+    | "login_email"
+    | "phone"
+    | "user_id",
+): Promise<AdminModerationUser[]> {
+  const { data, error } = await supabase.functions.invoke(
+    "admin-search-users",
+    {
+      body: { query, category },
+    },
+  );
+
+  if (error) throw error;
+
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+
+  return (data?.users ?? []) as AdminModerationUser[];
+}

@@ -180,7 +180,7 @@ function ZoomableImage({ uri, onClose }: { uri: string; onClose: () => void }) {
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const me = session?.user.id;
 
   const [conv, setConv] = useState<ConversationSummary | null>(null);
@@ -228,7 +228,9 @@ export default function Chat() {
 
         setTransactions(cod);
         setMessages(hydrated);
-        markConversationRead(id);
+        if (!isReadOnly) {
+          markConversationRead(id);
+        }
       })
       .catch((e) => {
         if (!active) return;
@@ -330,7 +332,9 @@ export default function Chat() {
             );
 
             if (m.sender_id !== me) {
-              markConversationRead(id);
+              if (!isReadOnly) {
+                markConversationRead(id);
+              }
             }
           })();
         },
@@ -344,6 +348,10 @@ export default function Chat() {
   }, [id, me]);
 
   const onSend = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     const body = text.trim();
 
     if (!body || !me || !id || sending) return;
@@ -367,6 +375,10 @@ export default function Chat() {
 
   // Pilih dan hantar gambar.
   const onPickImage = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!me || !id || sending) return;
 
     try {
@@ -430,6 +442,10 @@ export default function Chat() {
   };
 
   const onCreateCod = async () => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (!id || codLoading || listingDeleted) return;
 
     setCodLoading(true);
@@ -445,6 +461,10 @@ export default function Chat() {
   };
 
   const onConfirmCod = async (transaction: CodTransaction) => {
+    if (isReadOnly) {
+      toast.error("Your account is in read-only mode.");
+      return;
+    }
     if (codLoading) return;
 
     setCodLoading(true);
@@ -588,7 +608,7 @@ export default function Chat() {
             <Pressable
               style={styles.codButton}
               onPress={onCreateCod}
-              disabled={codLoading}
+              disabled={codLoading || isReadOnly}
             >
               <Text style={styles.codButtonText}>
                 {codLoading ? "Please wait..." : "Start New COD Transaction"}
@@ -655,6 +675,7 @@ export default function Chat() {
                       style={styles.codButton}
                       onPress={() => onConfirmCod(transaction)}
                       disabled={
+                        isReadOnly ||
                         codLoading ||
                         (me === transaction.seller_id &&
                           !!transaction.seller_confirmed_at) ||
@@ -777,47 +798,59 @@ export default function Chat() {
         />
 
         <View style={styles.inputBar}>
-          <Pressable
-            onPress={onPickImage}
-            disabled={sending}
-            accessibilityRole="button"
-            accessibilityLabel="Send image"
-            style={styles.attach}
-          >
-            {sending ? (
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-            ) : (
-              <Ionicons
-                name="image-outline"
-                size={24}
-                color={theme.colors.primary}
+          {isReadOnly ? (
+            <Text style={styles.codDescription}>
+              Your account is in read-only mode. You can view messages but
+              cannot send messages or images.
+            </Text>
+          ) : (
+            <>
+              <Pressable
+                onPress={onPickImage}
+                disabled={sending}
+                accessibilityRole="button"
+                accessibilityLabel="Send image"
+                style={styles.attach}
+              >
+                {sending ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.primary}
+                  />
+                ) : (
+                  <Ionicons
+                    name="image-outline"
+                    size={24}
+                    color={theme.colors.primary}
+                  />
+                )}
+              </Pressable>
+
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="Type a message"
+                placeholderTextColor={theme.colors.disabled}
+                style={styles.input}
+                multiline
+                maxLength={2000}
               />
-            )}
-          </Pressable>
 
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Type a message"
-            placeholderTextColor={theme.colors.disabled}
-            style={styles.input}
-            multiline
-            maxLength={2000}
-          />
-
-          <Pressable
-            onPress={onSend}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            style={[styles.send, canSend && styles.sendActive]}
-          >
-            <Ionicons
-              name="arrow-up"
-              size={22}
-              color={canSend ? theme.colors.white : theme.colors.disabled}
-            />
-          </Pressable>
+              <Pressable
+                onPress={onSend}
+                disabled={!canSend}
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                style={[styles.send, canSend && styles.sendActive]}
+              >
+                <Ionicons
+                  name="arrow-up"
+                  size={22}
+                  color={canSend ? theme.colors.white : theme.colors.disabled}
+                />
+              </Pressable>
+            </>
+          )}
         </View>
       </KeyboardAvoidingView>
       {selectedImage && (

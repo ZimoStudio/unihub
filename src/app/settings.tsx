@@ -2,6 +2,7 @@ import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { IconButton } from "@/components/IconButton";
 import { MenuRow } from "@/components/MenuRow";
 import { theme } from "@/constants/appTheme";
+import { useAuth } from "@/context/AuthContext";
 import { signOut } from "@/lib/auth";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -10,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Settings() {
   const router = useRouter();
+  const { isReadOnly } = useAuth();
   const [logoutOpen, setLogoutOpen] = useState(false);
 
   return (
@@ -35,16 +37,21 @@ export default function Settings() {
 
         <Text style={styles.group}>Account</Text>
         <View style={styles.card}>
-          <MenuRow
-            icon="school-outline"
-            label="Student Verification"
-            onPress={() => router.push("/student-verification-settings")}
-          />
-          <MenuRow
-            icon="storefront-outline"
-            label="Seller Centre"
-            onPress={() => router.push("/seller")}
-          />
+          {!isReadOnly && (
+            <>
+              <MenuRow
+                icon="school-outline"
+                label="Student Verification"
+                onPress={() => router.push("/student-verification-settings")}
+              />
+              <MenuRow
+                icon="storefront-outline"
+                label="Seller Centre"
+                onPress={() => router.push("/seller")}
+              />
+            </>
+          )}
+
           <MenuRow
             icon="log-out-outline"
             label="Log out"
@@ -53,14 +60,18 @@ export default function Settings() {
           />
         </View>
 
-        <Text style={styles.group}>Privacy and safety</Text>
-        <View style={styles.card}>
-          <MenuRow
-            icon="ban-outline"
-            label="Blocked users"
-            onPress={() => router.push("/blocked-users")}
-          />
-        </View>
+        {!isReadOnly && (
+          <>
+            <Text style={styles.group}>Privacy and safety</Text>
+            <View style={styles.card}>
+              <MenuRow
+                icon="ban-outline"
+                label="Blocked users"
+                onPress={() => router.push("/blocked-users")}
+              />
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <ConfirmSheet
