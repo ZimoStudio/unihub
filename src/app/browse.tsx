@@ -97,6 +97,15 @@ async function fetchApprovedSellerBadges(
 
 export default function Browse() {
   const router = useRouter();
+  const handleListingPress = useCallback(
+    (id: string) => {
+      router.push({
+        pathname: "/listing/[id]",
+        params: { id },
+      });
+    },
+    [router],
+  );
   const params = useLocalSearchParams<{
     categoryId?: string;
     title?: string;
@@ -127,6 +136,7 @@ export default function Browse() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const loadingMoreRef = useRef(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 400);
@@ -191,16 +201,28 @@ export default function Browse() {
   }, [loadFirst]);
 
   const loadMore = async () => {
-    if (loading || loadingMore || !hasMore) return;
+    if (loading || loadingMore || loadingMoreRef.current || !hasMore) {
+      return;
+    }
+
+    loadingMoreRef.current = true;
+
     const id = requestId.current;
+
     setLoadingMore(true);
+
     try {
       const res = await browseListings(filters, items.length);
+
       if (id !== requestId.current) return;
-      setItems((prev) => [
-        ...prev,
-        ...res.items.filter((r) => !prev.some((p) => p.id === r.id)),
-      ]);
+
+      setItems((prev) => {
+        const existingIds = new Set(prev.map((item) => item.id));
+
+        const newItems = res.items.filter((item) => !existingIds.has(item.id));
+
+        return [...prev, ...newItems];
+      });
 
       const sellerIds = [...new Set(res.items.map((item) => item.seller_id))];
 
@@ -215,8 +237,11 @@ export default function Browse() {
 
       setHasMore(res.hasMore);
     } catch (e) {
-      toast.error(getAuthErrorMessage(e));
+      if (id === requestId.current) {
+        toast.error(getAuthErrorMessage(e));
+      }
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   };
@@ -341,6 +366,11 @@ export default function Browse() {
         onRefresh={onRefresh}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={50}
+        windowSize={5}
+        removeClippedSubviews
         ListHeaderComponent={header}
         ListFooterComponent={
           loadingMore ? (
@@ -358,12 +388,7 @@ export default function Browse() {
               <ListingCard
                 item={item}
                 sellerBadges={sellerBadges[item.seller_id] ?? []}
-                onPress={() =>
-                  router.push({
-                    pathname: "/listing/[id]",
-                    params: { id: item.id },
-                  })
-                }
+                onPress={() => handleListingPress(item.id)}
               />
             )}
           </View>

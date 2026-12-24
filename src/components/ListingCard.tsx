@@ -5,6 +5,7 @@ import { theme } from "@/constants/appTheme";
 import { Listing } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FavoriteButton } from "./FavoriteButton";
 
@@ -46,7 +47,7 @@ function getSellerBadgeColors(name: string) {
   }
 }
 
-export function ListingCard({
+function ListingCardComponent({
   item,
   sellerBadges = [],
   onPress,
@@ -183,6 +184,8 @@ export function ListingCardSkeleton() {
     </View>
   );
 }
+
+export const ListingCard = memo(ListingCardComponent);
 
 const styles = StyleSheet.create({
   card: { flex: 1 },

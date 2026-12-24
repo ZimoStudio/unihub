@@ -247,9 +247,38 @@ export default function ListingDetailScreen() {
       .catch(() => {});
   }, [item?.id, item?.seller_id, session?.user.id]);
 
-  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
+  const getGalleryImageUri = (imageIndex: number) => {
+    return (
+      item?.thumbnail_images?.[imageIndex] || item?.images?.[imageIndex] || ""
+    );
   };
+
+  const prefetchGalleryImages = async (currentIndex: number) => {
+    if (!item) return;
+
+    const nearbyIndexes = [currentIndex - 1, currentIndex + 1].filter(
+      (i) => i >= 0 && i < item.images.length,
+    );
+
+    const urls = nearbyIndexes.map(getGalleryImageUri).filter(Boolean);
+
+    if (urls.length > 0) {
+      await Promise.all(urls.map((url) => Image.prefetch(url)));
+    }
+  };
+
+  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const nextIndex = Math.round(e.nativeEvent.contentOffset.x / width);
+
+    setIndex(nextIndex);
+    prefetchGalleryImages(nextIndex);
+  };
+
+  useEffect(() => {
+    if (!item || item.images.length <= 1) return;
+
+    prefetchGalleryImages(0);
+  }, [item?.id]);
 
   useEffect(() => {
     if (!id) return;
@@ -467,7 +496,7 @@ export default function ListingDetailScreen() {
               windowSize={3}
               removeClippedSubviews
               renderItem={({ item: uri, index: imageIndex }) => {
-                const imageUri = item.thumbnail_images?.[imageIndex] || uri;
+                const imageUri = getGalleryImageUri(imageIndex) || uri;
 
                 return (
                   <Image

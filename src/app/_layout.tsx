@@ -25,6 +25,8 @@ function RootGuard() {
   const { seen, ready } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
+  const rootSegment = segments[0];
+  const userId = session?.user.id;
 
   const handledNotification = useRef<string | null>(null);
 
@@ -40,21 +42,25 @@ function RootGuard() {
   useEffect(() => {
     if (!appReady) return;
 
-    const inAuth = segments[0] === "(auth)";
-    const inOnboarding = segments[0] === "onboarding";
+    const inAuth = rootSegment === "(auth)";
+    const inOnboarding = rootSegment === "onboarding";
 
     if (session) {
-      if (inAuth || inOnboarding) router.replace("/");
+      if (inAuth || inOnboarding) {
+        router.replace("/");
+      }
     } else if (!seen) {
-      if (!inOnboarding) router.replace("/onboarding");
+      if (!inOnboarding) {
+        router.replace("/onboarding");
+      }
     } else if (!inAuth) {
       router.replace("/login");
     }
-  }, [appReady, session, seen, segments, router]);
+  }, [appReady, session, seen, rootSegment, router]);
 
   // Buka halaman berkaitan apabila pengguna menekan push notification.
   useEffect(() => {
-    if (!appReady || !session) return;
+    if (!appReady || !userId) return;
 
     const openNotification = (response: Notifications.NotificationResponse) => {
       const notificationId = response.notification.request.identifier;
@@ -95,7 +101,7 @@ function RootGuard() {
     return () => {
       subscription.remove();
     };
-  }, [appReady, session, router]);
+  }, [appReady, userId, router]);
 
   useEffect(() => {
     if (appReady) SplashScreen.hideAsync();

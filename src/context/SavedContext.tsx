@@ -35,17 +35,33 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const [cartIds, setCartIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    let cancelled = false;
+
     if (!userId) {
       setFavoriteIds(new Set());
       setCartIds(new Set());
       return;
     }
+
+    setFavoriteIds(new Set());
+    setCartIds(new Set());
+
     Promise.all([fetchSavedIds("favorites"), fetchSavedIds("cart_items")])
       .then(([f, c]) => {
+        if (cancelled) return;
+
         setFavoriteIds(new Set(f));
         setCartIds(new Set(c));
       })
-      .catch(() => {}); // tak kritikal
+      .catch((e) => {
+        if (!cancelled) {
+          console.warn("Failed to load saved items:", e);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
   const toggle = useCallback(

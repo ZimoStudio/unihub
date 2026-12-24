@@ -1,7 +1,14 @@
 import { registerPushToken } from "@/lib/push-notifications";
 import { supabase } from "@/lib/supabase";
 import { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Alert, AppState } from "react-native";
 
 type AccountStatus = "active" | "read_only" | "blocked" | "unknown";
@@ -167,8 +174,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [rawSession, checkVersion]);
 
   const session = isPasswordRecovery ? null : rawSession;
+
   const isAdmin = session?.user.app_metadata?.role === "admin";
   const isReadOnly = accountStatus === "read_only";
+
+  const authValue = useMemo(
+    () => ({
+      session,
+      loading,
+      isPasswordRecovery,
+      isAdmin,
+      accountStatus,
+      isReadOnly,
+    }),
+    [session, loading, isPasswordRecovery, isAdmin, accountStatus, isReadOnly],
+  );
 
   // Register push token after account status has been checked.
   useEffect(() => {
@@ -180,17 +200,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [session?.user.id, loading, accountStatus]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        session,
-        loading,
-        isPasswordRecovery,
-        isAdmin,
-        accountStatus,
-        isReadOnly,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={authValue}>{children}</AuthContext.Provider>
   );
 }

@@ -1,5 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 const KEY = "hasSeenOnboarding";
 
@@ -34,24 +41,38 @@ export function OnboardingProvider({
       .finally(() => setReady(true));
   }, []);
 
-  const completeOnboarding = async () => {
+  const completeOnboarding = useCallback(async () => {
     setSeen(true);
+
     try {
       await AsyncStorage.setItem(KEY, "true");
-    } catch {}
-  };
+    } catch (error) {
+      console.warn("Failed to save onboarding status:", error);
+    }
+  }, []);
 
-  const resetOnboarding = async () => {
+  const resetOnboarding = useCallback(async () => {
     setSeen(false);
+
     try {
       await AsyncStorage.removeItem(KEY);
-    } catch {}
-  };
+    } catch (error) {
+      console.warn("Failed to reset onboarding status:", error);
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      seen,
+      ready,
+      completeOnboarding,
+      resetOnboarding,
+    }),
+    [seen, ready, completeOnboarding, resetOnboarding],
+  );
 
   return (
-    <OnboardingContext.Provider
-      value={{ seen, ready, completeOnboarding, resetOnboarding }}
-    >
+    <OnboardingContext.Provider value={value}>
       {children}
     </OnboardingContext.Provider>
   );

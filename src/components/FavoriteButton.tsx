@@ -2,11 +2,12 @@ import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useSaved } from "@/context/SavedContext";
 import { Ionicons } from "@expo/vector-icons";
+import { memo } from "react";
 import { Pressable, StyleSheet } from "react-native";
 
 type Props = { listingId: string; sellerId: string; size?: number };
 
-export function FavoriteButton({ listingId, sellerId, size = 36 }: Props) {
+function FavoriteButtonComponent({ listingId, sellerId, size = 36 }: Props) {
   const { session, isReadOnly } = useAuth();
   const { favoriteIds, toggleFavorite } = useSaved();
   if (!session || isReadOnly || session.user.id === sellerId) return null;
@@ -32,6 +33,8 @@ export function FavoriteButton({ listingId, sellerId, size = 36 }: Props) {
     </Pressable>
   );
 }
+
+export const FavoriteButton = memo(FavoriteButtonComponent);
 
 const styles = StyleSheet.create({
   btn: {
