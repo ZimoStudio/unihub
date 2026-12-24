@@ -63,7 +63,7 @@ function InboxSkeleton() {
 }
 
 export default function Inbox() {
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const router = useRouter();
   const me = session?.user.id;
 
@@ -129,6 +129,7 @@ export default function Inbox() {
   };
 
   const confirmHide = (conversationId: string, name: string) => {
+    if (isReadOnly) return;
     Alert.alert(
       "Hide conversation?",
       `This conversation with ${name} will be removed from your inbox. The other person can still see it.`,
@@ -207,7 +208,9 @@ export default function Inbox() {
                     params: { id: item.id },
                   })
                 }
-                onLongPress={() => confirmHide(item.id, name)}
+                onLongPress={
+                  !isReadOnly ? () => confirmHide(item.id, name) : undefined
+                }
                 delayLongPress={500}
               >
                 <Avatar uri={other?.avatar_url} name={name} size={AVATAR} />

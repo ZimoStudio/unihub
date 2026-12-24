@@ -27,7 +27,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 const messageOf = (e: unknown) =>
   e instanceof StudentApiError ? e.message : getAuthErrorMessage(e);
 
-function EmailStep({ onSent }: { onSent: (email: string) => void }) {
+function EmailStep({
+  onSent,
+  disabled = false,
+}: {
+  onSent: (email: string) => void;
+  disabled?: boolean;
+}) {
   const {
     control,
     handleSubmit,
@@ -38,6 +44,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   });
 
   const onSubmit = async ({ email }: ForgotEmailValues) => {
+    if (disabled) return;
     try {
       const normalizedEmail = email.trim().toLowerCase();
       await requestStudentOtp(normalizedEmail);
@@ -73,6 +80,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
       />
 
       <Button
+        disabled={disabled}
         title="Send code"
         onPress={handleSubmit(onSubmit)}
         loading={isSubmitting}
@@ -90,7 +98,9 @@ function CodeStep({
   onVerified: () => void;
   onChangeEmail: () => void;
 }) {
+  const { isReadOnly } = useAuth();
   const [cooldown, setCooldown] = useState(60);
+  const [isResending, setIsResending] = useState(false);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
   const {
@@ -115,6 +125,7 @@ function CodeStep({
   }, [cooldown]);
 
   const onSubmit = async ({ code }: StudentCodeValues) => {
+    if (isReadOnly) return;
     try {
       await verifyStudentOtp(code);
       onVerified();
@@ -124,6 +135,10 @@ function CodeStep({
   };
 
   const resend = async () => {
+    if (isReadOnly || cooldown > 0 || isResending) return;
+
+    setIsResending(true);
+
     try {
       await requestStudentOtp(email);
       setValue("code", "");
@@ -131,6 +146,8 @@ function CodeStep({
       toast.success("New code sent");
     } catch (e) {
       toast.error(messageOf(e));
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -187,11 +204,15 @@ function CodeStep({
         title="Verify code"
         onPress={handleSubmit(onSubmit)}
         loading={isSubmitting}
-        disabled={code.length !== 6}
+        disabled={isReadOnly || code.length !== 6}
       />
 
       <View style={styles.links}>
-        <Pressable onPress={resend} disabled={cooldown > 0} hitSlop={8}>
+        <Pressable
+          onPress={resend}
+          disabled={isReadOnly || cooldown > 0 || isResending}
+          hitSlop={8}
+        >
           <Text style={[styles.link, cooldown > 0 && { opacity: 0.4 }]}>
             {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
           </Text>

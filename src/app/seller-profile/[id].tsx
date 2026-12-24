@@ -32,6 +32,48 @@ type SellerListing = Listing & {
   status: "active" | "sold" | "hidden";
 };
 
+type SellerBadge = {
+  id: string;
+  name: string;
+  description: string | null;
+};
+
+function getSellerBadgeColors(name: string) {
+  switch (name) {
+    case "Trusted Seller":
+      return {
+        background: "#F8E8DC",
+        border: "#B87333",
+        text: "#8C4B24",
+        icon: "#8C4B24",
+      };
+
+    case "Top Seller":
+      return {
+        background: "#E9EDF2",
+        border: "#8A929D",
+        text: "#56616F",
+        icon: "#56616F",
+      };
+
+    case "Elite Seller":
+      return {
+        background: "#FFF2CC",
+        border: "#C18A16",
+        text: "#805B08",
+        icon: "#805B08",
+      };
+
+    default:
+      return {
+        background: theme.colors.background,
+        border: theme.colors.border,
+        text: theme.colors.text,
+        icon: theme.colors.accent,
+      };
+  }
+}
+
 export default function SellerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -41,6 +83,7 @@ export default function SellerProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [listings, setListings] = useState<SellerListing[]>([]);
+  const [sellerBadges, setSellerBadges] = useState<SellerBadge[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -53,35 +96,66 @@ export default function SellerProfileScreen() {
       }
 
       try {
-        const [profileResult, reviewResult, listingResult] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select(
-              "id, full_name, avatar_url, is_student_verified, university, created_at",
-            )
-            .eq("id", id)
-            .single(),
+        const [profileResult, reviewResult, listingResult, badgeResult] =
+          await Promise.all([
+            supabase
+              .from("profiles")
+              .select(
+                "id, full_name, avatar_url, is_student_verified, university, created_at",
+              )
+              .eq("id", id)
+              .single(),
 
-          fetchSellerReviews(id),
+            fetchSellerReviews(id),
 
-          supabase
-            .from("listings")
-            .select(
-              "id, title, price, images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, status, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
-            )
-            .eq("seller_id", id)
-            .is("deleted_at", null)
-            .in("status", ["active", "sold"])
-            .order("created_at", { ascending: false }),
-        ]);
+            supabase
+              .from("listings")
+              .select(
+                "id, title, price, images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, status, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
+              )
+              .eq("seller_id", id)
+              .is("deleted_at", null)
+              .in("status", ["active", "sold"])
+              .order("created_at", { ascending: false }),
+
+            supabase
+              .from("seller_badge_applications")
+              .select(
+                `
+              badge_id,
+              badge:seller_badges (
+                id,
+                name,
+                description
+              )
+            `,
+              )
+              .eq("seller_id", id)
+              .eq("status", "approved"),
+          ]);
 
         if (profileResult.error) throw profileResult.error;
         if (listingResult.error) throw listingResult.error;
+        if (badgeResult.error) throw badgeResult.error;
 
         if (active) {
           setProfile(profileResult.data as SellerProfile);
           setReviews(reviewResult);
           setListings((listingResult.data ?? []) as unknown as SellerListing[]);
+
+          const badges = (badgeResult.data ?? [])
+            .map((item: any) => {
+              const badge = Array.isArray(item.badge)
+                ? item.badge[0]
+                : item.badge;
+
+              return badge ?? null;
+            })
+            .filter(
+              (badge: SellerBadge | null): badge is SellerBadge => !!badge,
+            );
+
+          setSellerBadges(badges);
         }
       } catch (e) {
         console.error("Failed to load seller profile:", e);
@@ -210,6 +284,39 @@ export default function SellerProfileScreen() {
 
           {!!memberSince && (
             <Text style={styles.muted}>Member since {memberSince}</Text>
+          )}
+
+          {/* Approved seller badges */}
+          {sellerBadges.length > 0 && (
+            <View style={styles.sellerBadgesSection}>
+              <Text style={styles.sellerBadgesTitle}>Seller Achievements</Text>
+
+              <View style={styles.sellerBadgesList}>
+                {sellerBadges.map((badge) => {
+                  const colors = getSellerBadgeColors(badge.name);
+
+                  return (
+                    <View
+                      key={badge.id}
+                      style={[
+                        styles.sellerBadge,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="ribbon" size={16} color={colors.icon} />
+                      <Text
+                        style={[styles.sellerBadgeText, { color: colors.text }]}
+                      >
+                        {badge.name}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
           )}
         </View>
 
@@ -445,6 +552,37 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     textAlign: "center",
   },
+  sellerBadgesSection: {
+    width: "100%",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+  },
+  sellerBadgesTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  sellerBadgesList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+  },
+  sellerBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  sellerBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.text,
+  },
   ratingCard: {
     padding: theme.spacing.lg,
     borderRadius: theme.radius.lg,
@@ -533,23 +671,19 @@ const styles = StyleSheet.create({
   productsSection: {
     gap: theme.spacing.md,
   },
-
   productsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     marginHorizontal: -theme.spacing.sm,
   },
-
   productCell: {
     width: "50%",
     paddingHorizontal: theme.spacing.sm,
     paddingBottom: theme.spacing.lg,
   },
-
   soldProduct: {
     position: "relative",
   },
-
   soldBadge: {
     position: "absolute",
     top: theme.spacing.sm,
@@ -559,13 +693,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: theme.radius.sm,
   },
-
   soldBadgeText: {
     color: "#FFFFFF",
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.xs,
   },
-
   reviewProduct: {
     flexDirection: "row",
     alignItems: "center",
@@ -574,14 +706,12 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.background,
   },
-
   reviewProductImage: {
     width: 56,
     height: 56,
     borderRadius: theme.radius.sm,
     backgroundColor: theme.colors.surface,
   },
-
   reviewProductPlaceholder: {
     width: 56,
     height: 56,
@@ -590,18 +720,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   reviewProductInfo: {
     flex: 1,
     gap: 4,
   },
-
   reviewProductLabel: {
     fontFamily: theme.fonts.body,
     fontSize: theme.font.xs,
     color: theme.colors.textMuted,
   },
-
   reviewProductName: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.sm,

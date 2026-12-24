@@ -14,11 +14,49 @@ const CONDITION = {
   used: "Used",
 } as const;
 
+function getSellerBadgeColors(name: string) {
+  switch (name) {
+    case "Trusted Seller":
+      return {
+        background: "#F8E8DC",
+        border: "#B87333",
+        text: "#8C4B24",
+      };
+
+    case "Top Seller":
+      return {
+        background: "#E9EDF2",
+        border: "#8A929D",
+        text: "#56616F",
+      };
+
+    case "Elite Seller":
+      return {
+        background: "#FFF2CC",
+        border: "#C18A16",
+        text: "#805B08",
+      };
+
+    default:
+      return {
+        background: theme.colors.background,
+        border: theme.colors.accent,
+        text: theme.colors.text,
+      };
+  }
+}
+
 export function ListingCard({
   item,
+  sellerBadges = [],
   onPress,
 }: {
   item: Listing;
+  sellerBadges?: {
+    id: string;
+    name: string;
+    description: string | null;
+  }[];
   onPress?: () => void;
 }) {
   const cover = item.images?.[0];
@@ -93,6 +131,35 @@ export function ListingCard({
           </Text>
           {item.seller?.is_student_verified && <StudentBadge />}
         </View>
+
+        {sellerBadges.length > 0 && (
+          <View style={styles.sellerBadges}>
+            {sellerBadges.map((badge) => {
+              const colors = getSellerBadgeColors(badge.name);
+
+              return (
+                <View
+                  key={badge.id}
+                  style={[
+                    styles.sellerBadge,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons name="ribbon" size={12} color={colors.text} />
+                  <Text
+                    style={[styles.sellerBadgeText, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {badge.name}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </View>
     </Pressable>
   );
@@ -164,5 +231,29 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     fontSize: theme.font.xs,
     color: theme.colors.textMuted,
+  },
+  sellerBadges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 4,
+    marginTop: 2,
+  },
+  sellerBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.background,
+    maxWidth: "100%",
+  },
+  sellerBadgeText: {
+    flexShrink: 1,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 9,
+    color: theme.colors.text,
   },
 });

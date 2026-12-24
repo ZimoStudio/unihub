@@ -244,7 +244,7 @@ export default function Chat() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, isReadOnly]);
 
   // Refresh signed URL supaya gambar kekal boleh dilihat.
   useEffect(() => {
@@ -301,7 +301,7 @@ export default function Chat() {
       clearInterval(interval);
       subscription.remove();
     };
-  }, [id]);
+  }, [id, isReadOnly]);
 
   // Mesej baru masuk secara realtime.
   useEffect(() => {

@@ -6,14 +6,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -71,6 +71,9 @@ export default function AccountModerationScreen() {
   );
 
   const [searching, setSearching] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [status, setStatus] = useState<AccountStatus>("read_only");
@@ -93,10 +96,16 @@ export default function AccountModerationScreen() {
 
     setSearching(true);
     setSelectedUser(null);
+    setHasMore(false);
+    setNextOffset(0);
+    setStatusFilter("all");
 
     try {
-      const results = await searchAdminUsers(query.trim(), searchCategory);
-      setUsers(results);
+      const results = await searchAdminUsers(query.trim(), searchCategory, 0);
+
+      setUsers(results.users);
+      setHasMore(results.has_more);
+      setNextOffset(results.next_offset);
     } catch (error) {
       Alert.alert(
         "Search failed",
@@ -104,6 +113,39 @@ export default function AccountModerationScreen() {
       );
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore || searching || !hasMore) return;
+
+    setLoadingMore(true);
+
+    try {
+      const results = await searchAdminUsers(
+        query.trim(),
+        searchCategory,
+        nextOffset,
+      );
+
+      setUsers((currentUsers) => {
+        const existingIds = new Set(currentUsers.map((user) => user.id));
+
+        return [
+          ...currentUsers,
+          ...results.users.filter((user) => !existingIds.has(user.id)),
+        ];
+      });
+
+      setHasMore(results.has_more);
+      setNextOffset(results.next_offset);
+    } catch (error) {
+      Alert.alert(
+        "Unable to load more",
+        error instanceof Error ? error.message : "Unable to load more users.",
+      );
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -645,6 +687,19 @@ export default function AccountModerationScreen() {
                 </Text>
               </View>
             )}
+            {hasMore && (
+              <TouchableOpacity
+                style={styles.loadMoreButton}
+                onPress={() => void handleLoadMore()}
+                disabled={loadingMore || searching}
+              >
+                {loadingMore ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.loadMoreButtonText}>Load More</Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
@@ -1022,5 +1077,19 @@ const styles = StyleSheet.create({
 
   filterChipTextActive: {
     color: theme.colors.white,
+  },
+  loadMoreButton: {
+    backgroundColor: "#2563EB",
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 16,
+  },
+
+  loadMoreButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
   },
 });

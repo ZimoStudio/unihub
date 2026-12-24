@@ -755,6 +755,21 @@ export default function AdminReportsScreen() {
                     />
                     <Text style={styles.manageButtonText}>Manage Accounts</Text>
                   </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.manageButton}
+                    onPress={() => router.push("/admin/seller-badges")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name="ribbon-outline"
+                      size={18}
+                      color={theme.colors.white}
+                    />
+                    <Text style={styles.manageButtonText}>
+                      Manage Seller Badges
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             </View>

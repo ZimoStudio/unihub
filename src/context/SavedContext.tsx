@@ -1,21 +1,21 @@
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-    addSaved,
-    CART_LIMIT,
-    fetchSavedIds,
-    removeSaved,
-    SavedTable,
+  addSaved,
+  CART_LIMIT,
+  fetchSavedIds,
+  removeSaved,
+  SavedTable,
 } from "@/lib/saved";
 import { toast } from "@/lib/toast";
 import {
-    createContext,
-    ReactNode,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
 } from "react";
 
 type SavedContextValue = {
@@ -29,7 +29,7 @@ type SavedContextValue = {
 const SavedContext = createContext<SavedContextValue | null>(null);
 
 export function SavedProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const userId = session?.user.id;
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [cartIds, setCartIds] = useState<Set<string>>(new Set());
@@ -50,7 +50,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(
     async (table: SavedTable, listingId: string): Promise<boolean> => {
-      if (!userId) return false;
+      if (!userId || isReadOnly) return false;
       const isFav = table === "favorites";
       const setIds = isFav ? setFavoriteIds : setCartIds;
       const had = (isFav ? favoriteIds : cartIds).has(listingId);
@@ -79,7 +79,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [userId, favoriteIds, cartIds],
+    [userId, isReadOnly, favoriteIds, cartIds],
   );
 
   const value = useMemo<SavedContextValue>(

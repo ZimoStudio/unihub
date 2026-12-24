@@ -17,6 +17,7 @@ import {
   fetchListings,
   fetchMyProfile,
 } from "@/lib/listings";
+import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -31,6 +32,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+type SellerBadge = {
+  id: string;
+  name: string;
+  description: string | null;
+};
+
 type Row = Listing | { id: string; skeleton: true };
 
 const SKELETON_ROWS: Row[] = Array.from({ length: 6 }, (_, i) => ({
@@ -42,6 +49,9 @@ export default function Home() {
   const router = useRouter();
   const { isReadOnly } = useAuth();
   const [items, setItems] = useState<Listing[]>([]);
+  const [sellerBadges, setSellerBadges] = useState<
+    Record<string, SellerBadge[]>
+  >({});
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,8 +78,60 @@ export default function Home() {
   // Pulang mesej ralat, atau null jika berjaya
   const load = useCallback(async (): Promise<string | null> => {
     try {
-      setItems(await fetchListings({ search: debounced, categoryId }));
+      const listings = await fetchListings({
+        search: debounced,
+        categoryId,
+      });
+
+      setItems(listings);
       setError(null);
+
+      const sellerIds = [...new Set(listings.map((item) => item.seller_id))];
+
+      if (sellerIds.length === 0) {
+        setSellerBadges({});
+        return null;
+      }
+
+      const { data, error: badgeError } = await supabase
+        .from("seller_badge_applications")
+        .select(
+          `
+        seller_id,
+        badge:seller_badges (
+          id,
+          name,
+          description
+        )
+      `,
+        )
+        .in("seller_id", sellerIds)
+        .eq("status", "approved");
+
+      if (badgeError) {
+        console.warn("Failed to load seller badges:", badgeError);
+        setSellerBadges({});
+        return null;
+      }
+
+      const badgeMap: Record<string, SellerBadge[]> = {};
+
+      (data ?? []).forEach((application: any) => {
+        const badge = Array.isArray(application.badge)
+          ? application.badge[0]
+          : application.badge;
+
+        if (!badge) return;
+
+        if (!badgeMap[application.seller_id]) {
+          badgeMap[application.seller_id] = [];
+        }
+
+        badgeMap[application.seller_id].push(badge);
+      });
+
+      setSellerBadges(badgeMap);
+
       return null;
     } catch (e) {
       const message = getAuthErrorMessage(e);
@@ -227,6 +289,7 @@ export default function Home() {
             ) : (
               <ListingCard
                 item={item}
+                sellerBadges={sellerBadges[item.seller_id] ?? []}
                 onPress={() =>
                   router.push({
                     pathname: "/listing/[id]",

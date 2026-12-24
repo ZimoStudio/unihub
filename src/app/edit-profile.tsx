@@ -51,7 +51,7 @@ export default function EditProfile() {
         router.replace("/profile");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [userId, reset, router]);
 
   const pickAvatar = async () => {
     if (isReadOnly) return;

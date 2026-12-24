@@ -1,14 +1,7 @@
-
 import { registerPushToken } from "@/lib/push-notifications";
 import { supabase } from "@/lib/supabase";
 import { Session } from "@supabase/supabase-js";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Alert, AppState } from "react-native";
 
 type AccountStatus = "active" | "read_only" | "blocked" | "unknown";
@@ -37,8 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [rawSession, setRawSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
-  const [accountStatus, setAccountStatus] =
-    useState<AccountStatus>("unknown");
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>("unknown");
   const [checkVersion, setCheckVersion] = useState(0);
 
   const requestVersion = useRef(0);
@@ -113,17 +105,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
 
       try {
-        const { data, error } = await supabase.rpc(
-          "get_my_account_status",
-        );
+        const { data, error } = await supabase.rpc("get_my_account_status");
 
         if (error) throw error;
 
         const status = data as AccountStatus;
 
-        if (
-          !["active", "read_only", "blocked"].includes(status)
-        ) {
+        if (!["active", "read_only", "blocked"].includes(status)) {
           throw new Error("Invalid account status returned");
         }
 
@@ -153,7 +141,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         console.error("Failed to check account status:", error);
+
         setAccountStatus("unknown");
+        setRawSession(null);
+
+        Alert.alert(
+          "Unable to verify account",
+          "UniHub could not verify your account status. Please sign in again when your connection is available.",
+          [{ text: "OK" }],
+        );
+
+        await supabase.auth.signOut();
       } finally {
         if (!cancelled && currentRequest === requestVersion.current) {
           setLoading(false);

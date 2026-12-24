@@ -140,6 +140,8 @@ export default function Cart() {
   const total = available.reduce((sum, r) => sum + Number(r.listing!.price), 0);
 
   const openSheet = (g: Group) => {
+    if (isReadOnly) return;
+
     setTarget(g);
     setSheetOpen(true);
   };

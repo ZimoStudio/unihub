@@ -210,6 +210,12 @@ export type AdminModerationUser = {
   suspended_until: string | null;
 };
 
+export type AdminUserSearchResult = {
+  users: AdminModerationUser[];
+  has_more: boolean;
+  next_offset: number;
+};
+
 export async function searchAdminUsers(
   query: string,
   category:
@@ -219,11 +225,12 @@ export async function searchAdminUsers(
     | "login_email"
     | "phone"
     | "user_id",
-): Promise<AdminModerationUser[]> {
+  offset = 0,
+): Promise<AdminUserSearchResult> {
   const { data, error } = await supabase.functions.invoke(
     "admin-search-users",
     {
-      body: { query, category },
+      body: { query, category, offset },
     },
   );
 
@@ -233,5 +240,9 @@ export async function searchAdminUsers(
     throw new Error(data.error);
   }
 
-  return (data?.users ?? []) as AdminModerationUser[];
+  return {
+    users: (data?.users ?? []) as AdminModerationUser[],
+    has_more: data?.has_more ?? false,
+    next_offset: data?.next_offset ?? 0,
+  };
 }

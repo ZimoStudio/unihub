@@ -243,6 +243,34 @@ export default function Sell() {
     );
   }
 
+  if (isReadOnly) {
+    return (
+      <Screen align="top">
+        {header}
+
+        <View style={styles.section}>
+          <Ionicons
+            name="lock-closed-outline"
+            size={32}
+            color={theme.colors.textMuted}
+          />
+
+          <Text style={styles.sectionTitle}>Listing changes unavailable</Text>
+
+          <Text style={styles.hint}>
+            Your account is in read-only mode. You cannot create or edit
+            listings.
+          </Text>
+
+          <Button
+            title="Back to Seller Centre"
+            onPress={() => router.replace("/seller")}
+          />
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen align="top">
       {header}

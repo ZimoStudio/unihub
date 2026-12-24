@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { fetchMyProfile, MyProfile } from "@/lib/listings";
 import { hasReviewedTransaction } from "@/lib/reviews";
+import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { fetchMyPurchases } from "@/lib/transactions";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,6 +18,58 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+type SellerBadge = {
+  id: string;
+  name: string;
+  description: string | null;
+  points_required: number;
+  transactions_required: number;
+};
+
+type BadgeApplication = {
+  id: string;
+  status: "pending" | "approved";
+  badge: SellerBadge;
+};
+
+const BADGE_TARGETS = [
+  { name: "Trusted Seller", points: 100, transactions: 5 },
+  { name: "Top Seller", points: 300, transactions: 15 },
+  { name: "Elite Seller", points: 600, transactions: 30 },
+];
+
+function getSellerBadgeColors(name: string) {
+  switch (name) {
+    case "Trusted Seller":
+      return {
+        background: "#F8E8DC",
+        border: "#B87333",
+        text: "#8C4B24",
+      };
+
+    case "Top Seller":
+      return {
+        background: "#E9EDF2",
+        border: "#8A929D",
+        text: "#56616F",
+      };
+
+    case "Elite Seller":
+      return {
+        background: "#FFF2CC",
+        border: "#C18A16",
+        text: "#805B08",
+      };
+
+    default:
+      return {
+        background: theme.colors.background,
+        border: theme.colors.border,
+        text: theme.colors.text,
+      };
+  }
+}
 
 function PurchaseTile({
   icon,
@@ -60,15 +113,34 @@ export default function Profile() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sellerPoints, setSellerPoints] = useState(0);
+  const [completedSales, setCompletedSales] = useState(0);
+  const [approvedBadges, setApprovedBadges] = useState<BadgeApplication[]>([]);
+  const [pendingBadges, setPendingBadges] = useState<BadgeApplication[]>([]);
 
   const load = useCallback(async () => {
     if (!userId) return;
 
     try {
-      const [p, purchases] = await Promise.all([
+      const [p, purchases, statsResult, badgesResult] = await Promise.all([
         fetchMyProfile(),
         fetchMyPurchases(),
+
+        supabase.rpc("get_public_seller_stats", {
+          p_seller_id: userId,
+        }),
+
+        supabase
+          .from("seller_badge_applications")
+          .select(
+            "id, status, badge:seller_badges(id, name, description, points_required, transactions_required)",
+          )
+          .eq("seller_id", userId)
+          .in("status", ["approved", "pending"]),
       ]);
+
+      if (statsResult.error) throw statsResult.error;
+      if (badgesResult.error) throw badgesResult.error;
 
       const completedPurchases = purchases.filter(
         (item) => item.status === "completed",
@@ -85,6 +157,21 @@ export default function Profile() {
       );
 
       setProfile(p);
+
+      const stats = statsResult.data?.[0];
+
+      setSellerPoints(Number(stats?.total_points ?? 0));
+      setCompletedSales(Number(stats?.completed_transactions ?? 0));
+
+      const validBadges = (badgesResult.data ?? []).filter(
+        (item) => item.badge !== null,
+      ) as unknown as BadgeApplication[];
+
+      setApprovedBadges(
+        validBadges.filter((item) => item.status === "approved"),
+      );
+
+      setPendingBadges(validBadges.filter((item) => item.status === "pending"));
 
       setPurchaseCounts({
         toShip: purchases.filter(
@@ -117,6 +204,24 @@ export default function Profile() {
       load().finally(() => setLoading(false));
     }, [load]),
   );
+
+  const nextBadge =
+    pendingBadges.length > 0
+      ? undefined
+      : BADGE_TARGETS.find(
+          (badge) =>
+            !approvedBadges.some((item) => item.badge.name === badge.name) &&
+            (sellerPoints < badge.points ||
+              completedSales < badge.transactions),
+        );
+
+  const badgeProgress = nextBadge
+    ? Math.min(
+        sellerPoints / nextBadge.points,
+        completedSales / nextBadge.transactions,
+        1,
+      )
+    : 1;
 
   const onRetry = () => {
     setLoading(true);
@@ -258,6 +363,115 @@ export default function Profile() {
               title="Admin Reports"
               onPress={() => router.push("/admin/reports")}
             />
+          )}
+        </View>
+
+        {/* My Seller Achievements */}
+        <View style={styles.sellerAchievements}>
+          <Text style={styles.sectionTitle}>My Seller Achievements</Text>
+
+          <View style={styles.sellerStats}>
+            <View style={styles.sellerStatItem}>
+              <Ionicons name="star" size={22} color={theme.colors.accent} />
+              <Text style={styles.sellerStatValue}>{sellerPoints}</Text>
+              <Text style={styles.muted}>Total Points</Text>
+            </View>
+
+            <View style={styles.sellerStatItem}>
+              <Ionicons
+                name="checkmark-circle"
+                size={22}
+                color={theme.colors.primary}
+              />
+              <Text style={styles.sellerStatValue}>{completedSales}</Text>
+              <Text style={styles.muted}>Completed Sales</Text>
+            </View>
+          </View>
+
+          <View style={styles.sellerBadgeSection}>
+            <Text style={styles.sellerSubtitle}>Earned Badges</Text>
+
+            {approvedBadges.length === 0 ? (
+              <Text style={styles.muted}>No seller badges earned yet.</Text>
+            ) : (
+              approvedBadges.map((item) => {
+                const colors = getSellerBadgeColors(item.badge.name);
+
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.sellerBadgeRow,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: colors.border,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="ribbon" size={20} color={colors.text} />
+                    <Text
+                      style={[styles.sellerBadgeText, { color: colors.text }]}
+                    >
+                      {item.badge.name}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
+          </View>
+
+          {pendingBadges.length > 0 && (
+            <View style={styles.sellerBadgeSection}>
+              <Text style={styles.sellerSubtitle}>Awaiting Approval</Text>
+
+              {pendingBadges.map((item) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.sellerBadgeRow,
+                    {
+                      backgroundColor: "#FFF3D6",
+                      borderColor: "#D69A32",
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="time-outline" size={20} color="#A15C00" />
+                  <Text style={[styles.sellerBadgeText, { color: "#A15C00" }]}>
+                    {item.badge.name} · Pending
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {nextBadge && (
+            <View style={styles.sellerBadgeSection}>
+              <Text style={styles.sellerSubtitle}>
+                Next Badge: {nextBadge.name}
+              </Text>
+
+              <View style={styles.sellerProgressTrack}>
+                <View
+                  style={[
+                    styles.sellerProgressFill,
+                    { width: `${badgeProgress * 100}%` },
+                  ]}
+                />
+              </View>
+
+              <Text style={styles.muted}>
+                {sellerPoints}/{nextBadge.points} points · {completedSales}/
+                {nextBadge.transactions} completed sales
+              </Text>
+            </View>
+          )}
+
+          {!nextBadge && pendingBadges.length === 0 && (
+            <Text style={styles.muted}>
+              All seller badge targets have been reached.
+            </Text>
           )}
         </View>
 
@@ -452,5 +666,59 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
+  },
+  sellerAchievements: {
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  sellerStats: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingVertical: theme.spacing.md,
+  },
+  sellerStatItem: {
+    alignItems: "center",
+    gap: theme.spacing.xs,
+  },
+  sellerStatValue: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    color: theme.colors.primary,
+  },
+  sellerBadgeSection: {
+    gap: theme.spacing.sm,
+  },
+  sellerSubtitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  sellerBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.background,
+  },
+  sellerBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  sellerProgressTrack: {
+    height: 9,
+    borderRadius: 10,
+    backgroundColor: theme.colors.background,
+    overflow: "hidden",
+  },
+  sellerProgressFill: {
+    height: "100%",
+    borderRadius: 10,
+    backgroundColor: theme.colors.primary,
   },
 });

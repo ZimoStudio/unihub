@@ -47,7 +47,7 @@ const STATUS = {
 
 export default function MyListings() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isReadOnly } = useAuth();
   const userId = session?.user.id;
   const { status } = useLocalSearchParams<{ status?: string }>();
 
@@ -108,6 +108,7 @@ export default function MyListings() {
   };
 
   const toggleSold = async (item: MyListing) => {
+    if (isReadOnly) return;
     // Hanya listing Used boleh ditukar status secara manual.
     if (item.listing_type !== "used") return;
 
@@ -139,6 +140,7 @@ export default function MyListings() {
   };
 
   const confirmDelete = (item: MyListing) => {
+    if (isReadOnly) return;
     Alert.alert(
       "Delete listing?",
       `"${item.title}" will be deleted permanently.`,
@@ -183,7 +185,12 @@ export default function MyListings() {
           />
           <Text style={styles.title}>Seller center</Text>
         </View>
-        <Button title="Post a new item" onPress={() => router.push("/sell")} />
+        {!isReadOnly && (
+          <Button
+            title="Post a new item"
+            onPress={() => router.push("/sell")}
+          />
+        )}
         <Button
           title="View My Sales"
           variant="outline"
@@ -220,9 +227,13 @@ export default function MyListings() {
               <EmptyState
                 icon="pricetags-outline"
                 title="No listings yet"
-                message="Items you sell will show up here."
-                actionLabel="Post an item"
-                onAction={() => router.push("/sell")}
+                message={
+                  isReadOnly
+                    ? "You can view your listings, but posting items is unavailable."
+                    : "Items you sell will show up here."
+                }
+                actionLabel={!isReadOnly ? "Post an item" : undefined}
+                onAction={!isReadOnly ? () => router.push("/sell") : undefined}
               />
             ) : (
               <EmptyState
@@ -276,22 +287,25 @@ export default function MyListings() {
                 </Pressable>
 
                 <View style={styles.actions}>
-                  <View style={styles.action}>
-                    <Button
-                      title="Edit"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy || item.has_completed_sale}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/sell",
-                          params: { id: item.id },
-                        })
-                      }
-                    />
-                  </View>
+                  {!isReadOnly && (
+                    <View style={styles.action}>
+                      <Button
+                        title="Edit"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || item.has_completed_sale}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/sell",
+                            params: { id: item.id },
+                          })
+                        }
+                      />
+                    </View>
+                  )}
 
-                  {item.listing_type === "used" &&
+                  {!isReadOnly &&
+                    item.listing_type === "used" &&
                     !(item.status === "sold" && item.has_completed_sale) && (
                       <View style={styles.actionWide}>
                         <Button
@@ -308,11 +322,13 @@ export default function MyListings() {
                       </View>
                     )}
 
-                  <IconButton
-                    icon="trash-outline"
-                    label="Delete listing"
-                    onPress={() => confirmDelete(item)}
-                  />
+                  {!isReadOnly && (
+                    <IconButton
+                      icon="trash-outline"
+                      label="Delete listing"
+                      onPress={() => confirmDelete(item)}
+                    />
+                  )}
                 </View>
               </View>
             );

@@ -30,6 +30,7 @@ import {
   fetchSellerReviews,
   ProductReview,
 } from "@/lib/reviews";
+import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { ListingDetail } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
@@ -54,6 +55,48 @@ const CONDITION_LABEL = {
   like_new: "Like new",
   used: "Used",
 } as const;
+
+type SellerBadge = {
+  id: string;
+  name: string;
+  description: string | null;
+};
+
+function getSellerBadgeColors(name: string) {
+  switch (name) {
+    case "Trusted Seller":
+      return {
+        background: "#F8E8DC",
+        border: "#B87333",
+        text: "#8C4B24",
+        icon: "#8C4B24",
+      };
+
+    case "Top Seller":
+      return {
+        background: "#E9EDF2",
+        border: "#8A929D",
+        text: "#56616F",
+        icon: "#56616F",
+      };
+
+    case "Elite Seller":
+      return {
+        background: "#FFF2CC",
+        border: "#C18A16",
+        text: "#805B08",
+        icon: "#805B08",
+      };
+
+    default:
+      return {
+        background: theme.colors.background,
+        border: theme.colors.border,
+        text: theme.colors.text,
+        icon: theme.colors.accent,
+      };
+  }
+}
 
 const plural = (n: number, unit: string) =>
   `${n} ${unit}${n === 1 ? "" : "s"} ago`;
@@ -90,6 +133,7 @@ export default function ListingDetailScreen() {
     average: 0,
     count: 0,
   });
+  const [sellerBadges, setSellerBadges] = useState<SellerBadge[]>([]);
   const [productRating, setProductRating] = useState({
     average: 0,
     count: 0,
@@ -112,6 +156,7 @@ export default function ListingDetailScreen() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  // Ambil rating seller.
   useEffect(() => {
     if (!item?.seller_id) return;
 
@@ -131,6 +176,62 @@ export default function ListingDetailScreen() {
       .catch(() => {
         if (active) setSellerRating({ average: 0, count: 0 });
       });
+
+    return () => {
+      active = false;
+    };
+  }, [item?.seller_id]);
+
+  // Ambil seller badges yang telah diluluskan admin.
+  useEffect(() => {
+    if (!item?.seller_id) {
+      setSellerBadges([]);
+      return;
+    }
+
+    let active = true;
+
+    async function loadSellerBadges() {
+      try {
+        const { data, error } = await supabase
+          .from("seller_badge_applications")
+          .select(
+            `
+            badge_id,
+            badge:seller_badges (
+              id,
+              name,
+              description
+            )
+          `,
+          )
+          .eq("seller_id", item!.seller_id)
+          .eq("status", "approved");
+
+        if (error) throw error;
+
+        if (active) {
+          const badges = (data ?? [])
+            .map((application: any) => {
+              const badge = Array.isArray(application.badge)
+                ? application.badge[0]
+                : application.badge;
+
+              return badge ?? null;
+            })
+            .filter(
+              (badge: SellerBadge | null): badge is SellerBadge => !!badge,
+            );
+
+          setSellerBadges(badges);
+        }
+      } catch (error) {
+        console.warn("Failed to load seller badges:", error);
+        if (active) setSellerBadges([]);
+      }
+    }
+
+    loadSellerBadges();
 
     return () => {
       active = false;
@@ -206,6 +307,7 @@ export default function ListingDetailScreen() {
 
       router.push({ pathname: "/chat/[id]", params: { id: convId } });
     } catch (e) {
+      console.error("CONTACT SELLER ERROR:", e);
       toast.error(getAuthErrorMessage(e));
     } finally {
       setContacting(false);
@@ -582,6 +684,48 @@ export default function ListingDetailScreen() {
                       : "No reviews yet"}
                   </Text>
                 </View>
+
+                {/* Seller Achievements */}
+                {sellerBadges.length > 0 && (
+                  <View style={styles.sellerBadgesSection}>
+                    <Text style={styles.sellerBadgesTitle}>
+                      Seller Achievements
+                    </Text>
+
+                    <View style={styles.sellerBadgesList}>
+                      {sellerBadges.map((badge) => {
+                        const colors = getSellerBadgeColors(badge.name);
+
+                        return (
+                          <View
+                            key={badge.id}
+                            style={[
+                              styles.sellerBadge,
+                              {
+                                backgroundColor: colors.background,
+                                borderColor: colors.border,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="ribbon"
+                              size={15}
+                              color={colors.icon}
+                            />
+                            <Text
+                              style={[
+                                styles.sellerBadgeText,
+                                { color: colors.text },
+                              ]}
+                            >
+                              {badge.name}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
               </View>
 
               <Ionicons
@@ -767,7 +911,7 @@ export default function ListingDetailScreen() {
       </SafeAreaView>
 
       {/* Delete sheet mesti berada di dalam root, di luar loading return */}
-      {isOwner && (
+      {isOwner && !isReadOnly && (
         <DeleteListingSheet
           visible={deleteOpen}
           onClose={() => setDeleteOpen(false)}
@@ -915,6 +1059,34 @@ const styles = StyleSheet.create({
     fontSize: theme.font.sm,
     color: theme.colors.textMuted,
   },
+  sellerBadgesSection: {
+    gap: theme.spacing.xs,
+    marginTop: theme.spacing.xs,
+  },
+  sellerBadgesTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.text,
+  },
+  sellerBadgesList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.xs,
+  },
+  sellerBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  sellerBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.text,
+  },
   bottom: {
     position: "absolute",
     left: 0,
@@ -954,7 +1126,6 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 4,
   },
-
   ratingText: {
     fontFamily: theme.fonts.body,
     fontSize: theme.font.sm,
@@ -974,25 +1145,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-
   productReview: {
     gap: theme.spacing.sm,
     paddingVertical: theme.spacing.md,
     borderBottomWidth: theme.border.width,
     borderBottomColor: theme.colors.border,
   },
-
   productReviewTop: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.md,
   },
-
   productReviewInfo: {
     flex: 1,
     gap: 2,
   },
-
   reviewStars: {
     flexDirection: "row",
     alignItems: "center",

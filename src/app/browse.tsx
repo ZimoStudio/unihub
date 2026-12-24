@@ -2,13 +2,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FilterChip } from "@/components/FilterChip";
 import {
-    CONDITION_OPTIONS,
-    ConditionSheet,
-    LocationSheet,
-    parsePrice,
-    PriceSheet,
-    SORT_OPTIONS,
-    SortSheet,
+  CONDITION_OPTIONS,
+  ConditionSheet,
+  LocationSheet,
+  parsePrice,
+  PriceSheet,
+  SORT_OPTIONS,
+  SortSheet,
 } from "@/components/FilterSheets";
 import { IconButton } from "@/components/IconButton";
 import { ListingCard, ListingCardSkeleton } from "@/components/ListingCard";
@@ -16,23 +16,24 @@ import { SearchBar } from "@/components/SearchBar";
 import { theme } from "@/constants/appTheme";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-    browseListings,
-    Condition,
-    fetchLocationSuggestions,
-    SortKey,
+  browseListings,
+  Condition,
+  fetchLocationSuggestions,
+  SortKey,
 } from "@/lib/listings";
+import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -43,6 +44,56 @@ const SKELETON_ROWS: Row[] = Array.from({ length: 6 }, (_, i) => ({
   id: `skeleton-${i}`,
   skeleton: true as const,
 }));
+
+type SellerBadge = {
+  id: string;
+  name: string;
+  description: string | null;
+};
+
+async function fetchApprovedSellerBadges(
+  sellerIds: string[],
+): Promise<Record<string, SellerBadge[]>> {
+  if (sellerIds.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from("seller_badge_applications")
+    .select(
+      `
+      seller_id,
+      badge:seller_badges (
+        id,
+        name,
+        description
+      )
+    `,
+    )
+    .in("seller_id", sellerIds)
+    .eq("status", "approved");
+
+  if (error) {
+    console.warn("Failed to load seller badges:", error);
+    return {};
+  }
+
+  const badgeMap: Record<string, SellerBadge[]> = {};
+
+  (data ?? []).forEach((application: any) => {
+    const badge = Array.isArray(application.badge)
+      ? application.badge[0]
+      : application.badge;
+
+    if (!badge) return;
+
+    if (!badgeMap[application.seller_id]) {
+      badgeMap[application.seller_id] = [];
+    }
+
+    badgeMap[application.seller_id].push(badge);
+  });
+
+  return badgeMap;
+}
 
 export default function Browse() {
   const router = useRouter();
@@ -67,6 +118,9 @@ export default function Browse() {
   >([]);
 
   const [items, setItems] = useState<Listing[]>([]);
+  const [sellerBadges, setSellerBadges] = useState<
+    Record<string, SellerBadge[]>
+  >({});
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -107,6 +161,15 @@ export default function Browse() {
       setItems(res.items);
       setHasMore(res.hasMore);
       setError(null);
+
+      const sellerIds = [...new Set(res.items.map((item) => item.seller_id))];
+
+      const badgeMap = await fetchApprovedSellerBadges(sellerIds);
+
+      if (id !== requestId.current) return null;
+
+      setSellerBadges(badgeMap);
+
       return null;
     } catch (e) {
       if (id !== requestId.current) return null;
@@ -138,6 +201,18 @@ export default function Browse() {
         ...prev,
         ...res.items.filter((r) => !prev.some((p) => p.id === r.id)),
       ]);
+
+      const sellerIds = [...new Set(res.items.map((item) => item.seller_id))];
+
+      const badgeMap = await fetchApprovedSellerBadges(sellerIds);
+
+      if (id !== requestId.current) return;
+
+      setSellerBadges((prev) => ({
+        ...prev,
+        ...badgeMap,
+      }));
+
       setHasMore(res.hasMore);
     } catch (e) {
       toast.error(getAuthErrorMessage(e));
@@ -282,6 +357,7 @@ export default function Browse() {
             ) : (
               <ListingCard
                 item={item}
+                sellerBadges={sellerBadges[item.seller_id] ?? []}
                 onPress={() =>
                   router.push({
                     pathname: "/listing/[id]",
