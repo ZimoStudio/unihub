@@ -176,6 +176,7 @@ export type AdminListingDetails = {
   listing_id: string;
   title: string;
   images: string[] | null;
+  thumbnail_images: string[] | null;
   seller_id: string;
 };
 
@@ -186,13 +187,20 @@ export async function fetchAdminListingDetails(
 
   if (uniqueIds.length === 0) return {};
 
-  const { data, error } = await supabase.rpc("admin_get_listing_details", {
-    p_listing_ids: uniqueIds,
-  });
+  const { data, error } = await supabase
+    .from("listings")
+    .select("id, title, images, thumbnail_images, seller_id")
+    .in("id", uniqueIds);
 
   if (error) throw error;
 
-  const rows = (data ?? []) as AdminListingDetails[];
+  const rows = (data ?? []).map((item) => ({
+    listing_id: item.id,
+    title: item.title,
+    images: item.images,
+    thumbnail_images: item.thumbnail_images,
+    seller_id: item.seller_id,
+  })) as AdminListingDetails[];
 
   return Object.fromEntries(rows.map((item) => [item.listing_id, item]));
 }

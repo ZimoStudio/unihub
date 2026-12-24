@@ -59,7 +59,7 @@ export function ListingCard({
   }[];
   onPress?: () => void;
 }) {
-  const cover = item.images?.[0];
+  const cover = item.thumbnail_images?.[0] || item.images?.[0];
   const availableStock = Math.max(
     0,
     item.stock_quantity - item.reserved_quantity,
@@ -86,7 +86,10 @@ export function ListingCard({
             source={{ uri: cover }}
             style={styles.image}
             contentFit="cover"
-            transition={150}
+            transition={100}
+            cachePolicy="memory-disk"
+            recyclingKey={cover}
+            allowDownscaling
           />
         ) : (
           <View style={[styles.image, styles.noImage]}>

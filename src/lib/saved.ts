@@ -40,7 +40,7 @@ export async function fetchFavorites(): Promise<Listing[]> {
   const { data, error } = await supabase
     .from("favorites")
     .select(
-      "created_at, listing:listings(id, title, price, images, condition, location, created_at, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university))",
+      "created_at, listing:listings(id, title, price, images, thumbnail_images, condition, location, created_at, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university))",
     )
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -52,6 +52,7 @@ export type CartListing = {
   title: string;
   price: number;
   images: string[];
+  thumbnail_images: string[];
   seller_id: string;
   seller: { full_name: string | null; avatar_url: string | null } | null;
 };
@@ -62,7 +63,7 @@ export async function fetchCart(): Promise<CartRow[]> {
   const { data, error } = await supabase
     .from("cart_items")
     .select(
-      "listing_id, listing:listings(id, title, price, images, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url))",
+      "listing_id, listing:listings(id, title, price, images, thumbnail_images, seller_id, seller:profiles!listings_seller_id_fkey(full_name, avatar_url))",
     )
     .order("created_at", { ascending: false });
   if (error) throw error;

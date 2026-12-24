@@ -8,7 +8,7 @@ export async function fetchListings(opts?: {
   let query = supabase
     .from("listings")
     .select(
-      "id, title, price, images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
+      "id, title, price, images, thumbnail_images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
     )
     .eq("status", "active")
     .order("created_at", { ascending: false })
@@ -33,7 +33,7 @@ export async function fetchListing(id: string): Promise<ListingDetail> {
   const { data, error } = await supabase
     .from("listings")
     .select(
-      "id, title, description, price, images, condition, location, status, created_at, seller_id, category_id, listing_type, stock_quantity, reserved_quantity, category:categories(name), seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
+      "id, title, description, price, images, thumbnail_images, condition, location, status, created_at, seller_id, category_id, listing_type, stock_quantity, reserved_quantity, category:categories(name), seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)",
     )
     .eq("id", id)
     .single();
@@ -62,6 +62,7 @@ export async function createListing(input: {
   condition: "new" | "like_new" | "used";
   location: string;
   images: string[];
+  thumbnailImages?: string[];
   listingType: "used" | "stock";
   stockQuantity: number;
 }) {
@@ -74,6 +75,7 @@ export async function createListing(input: {
     condition: input.condition,
     location: input.location || null,
     images: input.images,
+    thumbnail_images: input.thumbnailImages ?? [],
     listing_type: input.listingType,
     stock_quantity: input.listingType === "used" ? 1 : input.stockQuantity,
   });
@@ -90,6 +92,7 @@ export async function updateListing(
     condition: "new" | "like_new" | "used";
     location: string;
     images: string[];
+    thumbnailImages?: string[];
     listingType: "used" | "stock";
     stockQuantity: number;
   },
@@ -104,6 +107,9 @@ export async function updateListing(
       condition: input.condition,
       location: input.location || null,
       images: input.images,
+      ...(input.thumbnailImages !== undefined
+        ? { thumbnail_images: input.thumbnailImages }
+        : {}),
       listing_type: input.listingType,
       stock_quantity: input.listingType === "used" ? 1 : input.stockQuantity,
     })
@@ -130,6 +136,7 @@ export type MyListing = {
   title: string;
   price: number;
   images: string[];
+  thumbnail_images: string[];
   status: "active" | "sold" | "hidden";
   listing_type: "used" | "stock";
   has_completed_sale: boolean;
@@ -145,7 +152,9 @@ export async function fetchMyProfile(): Promise<MyProfile> {
 export async function fetchMyListings(userId: string): Promise<MyListing[]> {
   const { data, error } = await supabase
     .from("listings")
-    .select("id, title, price, images, status, listing_type, created_at")
+    .select(
+      "id, title, price, images, thumbnail_images, status, listing_type, created_at",
+    )
     .eq("seller_id", userId)
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
@@ -237,7 +246,7 @@ export type BrowseFilters = {
 export const BROWSE_PAGE_SIZE = 20;
 
 const CARD_SELECT =
-  "id, title, price, images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)";
+  "id, title, price, images, thumbnail_images, condition, location, created_at, seller_id, listing_type, stock_quantity, reserved_quantity, seller:profiles!listings_seller_id_fkey(full_name, avatar_url, is_student_verified, university)";
 
 type ProductRatingRow = {
   listing_id: string;

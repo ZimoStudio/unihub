@@ -216,9 +216,15 @@ export default function PurchaseDetails() {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Product Information</Text>
 
-          {transaction.listing.images?.[0] ? (
+          {transaction.listing.thumbnail_images?.[0] ||
+          transaction.listing.images?.[0] ? (
             <Image
-              source={{ uri: transaction.listing.images[0] }}
+              source={{
+                uri:
+                  transaction.listing.thumbnail_images?.[0] ||
+                  transaction.listing.images?.[0] ||
+                  "",
+              }}
               style={styles.productImage}
               resizeMode="cover"
             />

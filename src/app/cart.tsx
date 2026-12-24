@@ -215,7 +215,7 @@ export default function Cart() {
                     key={it.id}
                     title={it.title}
                     price={it.price}
-                    image={it.images[0]}
+                    image={it.thumbnail_images?.[0] || it.images?.[0]}
                     onRemove={() => toggleCart(it.id)}
                     isReadOnly={isReadOnly}
                   />

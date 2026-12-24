@@ -546,9 +546,12 @@ export default function AdminReportsScreen() {
 
         {item.listing_id && (
           <View style={styles.productInfo}>
-            {listing?.images?.[0] ? (
+            {listing?.thumbnail_images?.[0] || listing?.images?.[0] ? (
               <Image
-                source={{ uri: listing.images[0] }}
+                source={{
+                  uri:
+                    listing.thumbnail_images?.[0] || listing.images?.[0] || "",
+                }}
                 style={styles.productImage}
                 resizeMode="cover"
               />

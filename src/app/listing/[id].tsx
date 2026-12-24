@@ -462,14 +462,25 @@ export default function ListingDetailScreen() {
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={onScrollEnd}
-              renderItem={({ item: uri }) => (
-                <Image
-                  source={{ uri }}
-                  style={{ width, height: width }}
-                  contentFit="cover"
-                  transition={150}
-                />
-              )}
+              initialNumToRender={1}
+              maxToRenderPerBatch={1}
+              windowSize={3}
+              removeClippedSubviews
+              renderItem={({ item: uri, index: imageIndex }) => {
+                const imageUri = item.thumbnail_images?.[imageIndex] || uri;
+
+                return (
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={{ width, height: width }}
+                    contentFit="cover"
+                    transition={100}
+                    cachePolicy="memory-disk"
+                    recyclingKey={imageUri}
+                    allowDownscaling
+                  />
+                );
+              }}
             />
           ) : (
             <View style={[styles.noImage, { width, height: width }]}>
@@ -918,7 +929,7 @@ export default function ListingDetailScreen() {
           listing={{
             title: item.title,
             price: item.price,
-            image: item.images[0],
+            image: item.thumbnail_images?.[0] || item.images[0],
           }}
           onConfirm={performDelete}
         />

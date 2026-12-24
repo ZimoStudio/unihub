@@ -6,6 +6,7 @@ export type Listing = {
   title: string;
   price: number;
   images: string[];
+  thumbnail_images: string[];
   seller_id: string;
   condition: "new" | "like_new" | "used";
   location: string | null;
@@ -32,6 +33,7 @@ export type ListingDetail = {
   description: string | null;
   price: number;
   images: string[];
+  thumbnail_images: string[];
   condition: "new" | "like_new" | "used";
   location: string | null;
   status: "active" | "sold" | "hidden";

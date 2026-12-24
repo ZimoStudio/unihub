@@ -46,7 +46,11 @@ const DEFAULT_VALUES: Partial<ListingFormValues> = {
 };
 
 // remote = sudah ada dalam storage; selain itu fail tempatan yang belum dimuat naik
-type Photo = { uri: string; remote: boolean };
+type Photo = {
+  uri: string;
+  remote: boolean;
+  thumbnailUri?: string;
+};
 
 export default function Sell() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -56,7 +60,7 @@ export default function Sell() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [original, setOriginal] = useState<string[]>([]);
+  const [original, setOriginal] = useState<Photo[]>([]);
   const [loadingListing, setLoadingListing] = useState(editing);
   const [imageError, setImageError] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -104,8 +108,14 @@ export default function Sell() {
           listingType: l.listing_type,
           stockQuantity: String(l.stock_quantity),
         });
-        setPhotos(l.images.map((uri) => ({ uri, remote: true })));
-        setOriginal(l.images);
+        const existingPhotos: Photo[] = l.images.map((uri, index) => ({
+          uri,
+          remote: true,
+          thumbnailUri: l.thumbnail_images?.[index] || undefined,
+        }));
+
+        setPhotos(existingPhotos);
+        setOriginal(existingPhotos);
       })
       .catch((e) => {
         toast.error(getAuthErrorMessage(e));
@@ -176,15 +186,24 @@ export default function Sell() {
     try {
       const toUpload = photos.filter((p) => !p.remote).length;
       let done = 0;
+
       const urls: string[] = [];
+      const thumbnailUrls: string[] = [];
+
       for (const p of photos) {
         if (p.remote) {
           urls.push(p.uri);
+          thumbnailUrls.push(p.thumbnailUri ?? "");
           continue;
         }
+
         done += 1;
         setProgress(`Uploading photo ${done} of ${toUpload}`);
-        urls.push(await uploadListingImage(p.uri, userId));
+
+        const uploaded = await uploadListingImage(p.uri, userId);
+
+        urls.push(uploaded.original);
+        thumbnailUrls.push(uploaded.thumbnail);
       }
 
       const payload = {
@@ -195,6 +214,7 @@ export default function Sell() {
         condition: values.condition,
         location: values.location,
         images: urls,
+        thumbnailImages: thumbnailUrls,
         listingType: values.listingType,
         stockQuantity:
           values.listingType === "used" ? 1 : Number(values.stockQuantity),
@@ -204,8 +224,17 @@ export default function Sell() {
         setProgress("Saving changes");
         await updateListing(id, payload);
         // Padam gambar yang dibuang (kegagalan tak kritikal)
-        const removed = original.filter((u) => !urls.includes(u));
-        if (removed.length) await deleteListingImages(removed).catch(() => {});
+        const retainedUris = new Set(
+          photos.filter((p) => p.remote).map((p) => p.uri),
+        );
+
+        const removed = original
+          .filter((p) => !retainedUris.has(p.uri))
+          .flatMap((p) => [p.uri, p.thumbnailUri].filter(Boolean) as string[]);
+
+        if (removed.length) {
+          await deleteListingImages(removed).catch(() => {});
+        }
         toast.success("Listing updated");
         router.replace({ pathname: "/listing/[id]", params: { id } });
       } else {
@@ -304,9 +333,12 @@ export default function Sell() {
               }
             >
               <Image
-                source={{ uri: p.uri }}
+                source={{ uri: p.thumbnailUri || p.uri }}
                 style={styles.thumb}
                 contentFit="cover"
+                cachePolicy="memory-disk"
+                recyclingKey={p.thumbnailUri || p.uri}
+                allowDownscaling
               />
               {i === 0 && (
                 <View style={styles.coverBadge}>

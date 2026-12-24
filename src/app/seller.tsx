@@ -258,11 +258,18 @@ export default function MyListings() {
                     })
                   }
                 >
-                  {item.images[0] ? (
+                  {item.thumbnail_images?.[0] || item.images?.[0] ? (
                     <Image
-                      source={{ uri: item.images[0] }}
+                      source={{
+                        uri: item.thumbnail_images?.[0] || item.images?.[0],
+                      }}
                       style={styles.thumb}
                       contentFit="cover"
+                      cachePolicy="memory-disk"
+                      recyclingKey={
+                        item.thumbnail_images?.[0] || item.images?.[0]
+                      }
+                      allowDownscaling
                     />
                   ) : (
                     <View style={[styles.thumb, styles.thumbEmpty]}>

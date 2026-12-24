@@ -5,38 +5,57 @@ import * as ImageManipulator from "expo-image-manipulator";
 const BUCKET = "listing-images";
 const CHAT_BUCKET = "chat-images";
 
+export type UploadedListingImage = {
+  original: string;
+  thumbnail: string;
+};
+
 export async function uploadListingImage(
   uri: string,
   userId: string,
-): Promise<string> {
-  const result = await ImageManipulator.manipulateAsync(
-    uri,
-    [{ resize: { width: 1080 } }],
-    {
+): Promise<UploadedListingImage> {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const [originalResult, thumbnailResult] = await Promise.all([
+    ImageManipulator.manipulateAsync(uri, [{ resize: { width: 1080 } }], {
       compress: 0.7,
       format: ImageManipulator.SaveFormat.JPEG,
       base64: true,
-    },
-  );
+    }),
+    ImageManipulator.manipulateAsync(uri, [{ resize: { width: 400 } }], {
+      compress: 0.65,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    }),
+  ]);
 
-  if (!result.base64) {
+  if (!originalResult.base64 || !thumbnailResult.base64) {
     throw new Error("Failed to process image");
   }
 
-  const path = `${userId}/${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}.jpg`;
+  const originalPath = `${userId}/${id}.jpg`;
+  const thumbnailPath = `${userId}/thumbnails/${id}.jpg`;
 
-  const { error } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, decode(result.base64), {
+  const storage = supabase.storage.from(BUCKET);
+
+  const [originalUpload, thumbnailUpload] = await Promise.all([
+    storage.upload(originalPath, decode(originalResult.base64), {
       contentType: "image/jpeg",
-    });
+    }),
+    storage.upload(thumbnailPath, decode(thumbnailResult.base64), {
+      contentType: "image/jpeg",
+    }),
+  ]);
 
-  if (error) throw error;
+  if (originalUpload.error || thumbnailUpload.error) {
+    await storage.remove([originalPath, thumbnailPath]);
+    throw originalUpload.error ?? thumbnailUpload.error;
+  }
 
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  return data.publicUrl;
+  return {
+    original: storage.getPublicUrl(originalPath).data.publicUrl,
+    thumbnail: storage.getPublicUrl(thumbnailPath).data.publicUrl,
+  };
 }
 
 export async function deleteListingImages(urls: string[]) {
