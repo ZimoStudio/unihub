@@ -58,6 +58,9 @@ function ItemRow({
           source={{ uri: image }}
           style={styles.thumb}
           contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={image}
+          allowDownscaling
         />
       ) : (
         <View style={[styles.thumb, styles.thumbEmpty]}>

@@ -12,13 +12,13 @@ import {
 } from "@/lib/safety";
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -553,7 +553,12 @@ export default function AdminReportsScreen() {
                     listing.thumbnail_images?.[0] || listing.images?.[0] || "",
                 }}
                 style={styles.productImage}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                recyclingKey={
+                  listing.thumbnail_images?.[0] || listing.images?.[0] || ""
+                }
+                allowDownscaling
               />
             ) : (
               <View style={styles.productImagePlaceholder}>
