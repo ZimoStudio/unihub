@@ -1,12 +1,13 @@
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
-import type { CodTransaction } from "@/lib/chat";
 import { hasReviewedTransaction } from "@/lib/reviews";
+import type { MyPurchase } from "@/lib/transactions";
 import { fetchMyPurchases } from "@/lib/transactions";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,7 +22,7 @@ export default function MyPurchases() {
   const params = useLocalSearchParams<{ filter?: string }>();
   const router = useRouter();
   const { session } = useAuth();
-  const [items, setItems] = useState<CodTransaction[]>([]);
+  const [items, setItems] = useState<MyPurchase[]>([]);
   const [reviewedIds, setReviewedIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>(() => {
     const value = params.filter;
@@ -96,6 +97,10 @@ export default function MyPurchases() {
     }
   });
 
+  const purchaseNumbers = new Map(
+    [...items].reverse().map((item, index) => [item.id, index + 1]),
+  );
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
@@ -114,7 +119,12 @@ export default function MyPurchases() {
         <View style={{ width: 24 }} />
       </View>
 
-      <View style={styles.tabs}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabs}
+        contentContainerStyle={styles.tabsContent}
+      >
         {(
           ["all", "toShip", "toReceive", "toRate", "completed"] as Filter[]
         ).map((value) => (
@@ -124,6 +134,7 @@ export default function MyPurchases() {
             style={[styles.tab, filter === value && styles.activeTab]}
           >
             <Text
+              numberOfLines={1}
               style={[styles.tabText, filter === value && styles.activeText]}
             >
               {value === "all"
@@ -138,7 +149,7 @@ export default function MyPurchases() {
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {loading ? (
         <ActivityIndicator
@@ -150,32 +161,111 @@ export default function MyPurchases() {
           {filtered.length === 0 ? (
             <Text style={styles.empty}>No purchases yet.</Text>
           ) : (
-            filtered.map((item) => (
-              <Pressable
-                key={item.id}
-                style={styles.card}
-                onPress={() =>
-                  router.push({
-                    pathname: "/purchase-details/[id]",
-                    params: { id: item.id },
-                  })
-                }
-              >
-                <Text style={styles.status}>
-                  {item.status === "completed" ? "Completed" : "Pending"}
-                </Text>
+            filtered.map((item) => {
+              const firstItem = item.items[0];
 
-                <Text style={styles.detail}>
-                  Transaction ID: {item.id.slice(0, 8)}
-                </Text>
+              const totalPrice = item.items.reduce(
+                (total, product) =>
+                  total + Number(product.quantity) * Number(product.unit_price),
+                0,
+              );
 
-                <Text style={styles.detail}>
-                  {new Date(item.created_at).toLocaleDateString()}
-                </Text>
+              const totalQuantity = item.items.reduce(
+                (total, product) => total + Number(product.quantity),
+                0,
+              );
 
-                <Text style={styles.link}>View transaction ›</Text>
-              </Pressable>
-            ))
+              return (
+                <Pressable
+                  key={item.id}
+                  style={styles.card}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/purchase-details/[id]",
+                      params: { id: item.id },
+                    })
+                  }
+                >
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.purchaseNumber}>
+                      Purchase #{purchaseNumbers.get(item.id)}
+                    </Text>
+
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        item.status === "completed"
+                          ? styles.completedBadge
+                          : styles.pendingBadge,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusText,
+                          item.status === "completed"
+                            ? styles.completedText
+                            : styles.pendingText,
+                        ]}
+                      >
+                        {item.status === "completed" ? "Completed" : "Pending"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.productRow}>
+                    {firstItem?.image_url ? (
+                      <Image
+                        source={{ uri: firstItem.image_url }}
+                        style={styles.productImage}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View
+                        style={[styles.productImage, styles.imagePlaceholder]}
+                      >
+                        <Text style={styles.placeholderText}>No Image</Text>
+                      </View>
+                    )}
+
+                    <View style={styles.productInfo}>
+                      <Text style={styles.productName} numberOfLines={2}>
+                        {firstItem?.listing_title ??
+                          item.listing?.title ??
+                          "Product"}
+                      </Text>
+
+                      {item.items.length > 1 && (
+                        <Text style={styles.detail}>
+                          +{item.items.length - 1} more product(s)
+                        </Text>
+                      )}
+
+                      <Text style={styles.detail}>
+                        Quantity: {totalQuantity || item.quantity}
+                      </Text>
+
+                      <Text style={styles.price}>
+                        RM {totalPrice.toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.cardFooter}>
+                    <View style={styles.footerInfo}>
+                      <Text style={styles.detail}>
+                        {new Date(item.created_at).toLocaleDateString("en-MY")}
+                      </Text>
+
+                      <Text style={styles.transactionId}>
+                        ID: {item.id.slice(0, 8)}
+                      </Text>
+                    </View>
+
+                    <Text style={styles.link}>View transaction ›</Text>
+                  </View>
+                </Pressable>
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -198,25 +288,168 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
   },
   tabs: {
-    flexDirection: "row",
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 54,
     borderBottomWidth: 1,
     borderColor: theme.colors.border,
   },
-  tab: { flex: 1, alignItems: "center", padding: 14 },
-  activeTab: { borderBottomWidth: 2, borderBottomColor: theme.colors.primary },
-  tabText: { color: theme.colors.textMuted, fontSize: 13 },
-  activeText: { color: theme.colors.primary, fontWeight: "700" },
-  content: { padding: 16, gap: 12 },
+
+  tabsContent: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+
+  tab: {
+    minWidth: 104,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  activeTab: {
+    borderBottomWidth: 2,
+    borderBottomColor: theme.colors.primary,
+  },
+
+  tabText: {
+    color: theme.colors.textMuted,
+    fontSize: 13,
+    fontWeight: "500",
+  },
+
+  activeText: {
+    color: theme.colors.primary,
+    fontWeight: "700",
+  },
+
+  content: {
+    padding: 16,
+    gap: 14,
+  },
+
   card: {
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: theme.colors.surface,
     borderWidth: 1,
     borderColor: theme.colors.border,
+    gap: 14,
+  },
+
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  purchaseNumber: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: theme.colors.primary,
+  },
+
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+
+  completedBadge: {
+    backgroundColor: "#E2F5E9",
+  },
+
+  pendingBadge: {
+    backgroundColor: "#FFF1D6",
+  },
+
+  statusText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+
+  completedText: {
+    color: "#23834A",
+  },
+
+  pendingText: {
+    color: "#A56A12",
+  },
+
+  productRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+
+  productImage: {
+    width: 88,
+    height: 88,
+    borderRadius: 12,
+    backgroundColor: theme.colors.background,
+  },
+
+  imagePlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  placeholderText: {
+    color: theme.colors.textMuted,
+    fontSize: 10,
+  },
+
+  productInfo: {
+    flex: 1,
+    gap: 5,
+  },
+
+  productName: {
+    color: theme.colors.text,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+
+  detail: {
+    color: theme.colors.textMuted,
+    fontSize: 12,
+  },
+
+  price: {
+    color: theme.colors.primary,
+    fontSize: 16,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+
+  cardFooter: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingTop: 12,
+    gap: 10,
+  },
+
+  footerInfo: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: 6,
   },
-  status: { fontWeight: "700", color: theme.colors.primary },
-  detail: { color: theme.colors.textMuted, fontSize: 13 },
-  link: { color: theme.colors.primary, fontWeight: "700", marginTop: 6 },
-  empty: { textAlign: "center", marginTop: 40, color: theme.colors.textMuted },
+
+  transactionId: {
+    color: theme.colors.textMuted,
+    fontSize: 11,
+  },
+
+  link: {
+    color: theme.colors.primary,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+
+  empty: {
+    textAlign: "center",
+    marginTop: 40,
+    color: theme.colors.textMuted,
+  },
 });

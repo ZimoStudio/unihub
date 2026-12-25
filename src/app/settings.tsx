@@ -49,6 +49,11 @@ export default function Settings() {
                 label="Seller Centre"
                 onPress={() => router.push("/seller")}
               />
+              <MenuRow
+                icon="location-outline"
+                label="My Address"
+                onPress={() => router.push("/my-address")}
+              />
             </>
           )}
 

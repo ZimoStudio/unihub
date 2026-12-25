@@ -64,6 +64,8 @@ export type CodOrderRequest = {
   seller_id: string;
   status: "pending" | "accepted" | "rejected" | "cancelled";
   transaction_id: string | null;
+  handover_method: "seller_delivery" | "meetup" | null;
+  general_location: string | null;
   created_at: string;
   updated_at: string;
   responded_at: string | null;
@@ -81,20 +83,47 @@ export type CodTransactionItem = {
   created_at: string;
 };
 
+export type CodTransactionHandover = {
+  transaction_id: string;
+  handover_method: "seller_delivery" | "meetup";
+  recipient_name: string | null;
+  phone: string | null;
+  campus: string | null;
+  block: string | null;
+  room: string | null;
+  additional_instructions: string | null;
+  meetup_location: string | null;
+  meetup_instructions: string | null;
+  created_at: string;
+};
+
 export type CodProposalItemInput = {
   listing_id: string;
   quantity: number;
 };
 
+export type CodHandoverInput =
+  | {
+      method: "seller_delivery";
+      general_location: string;
+      address_id: string;
+    }
+  | {
+      method: "meetup";
+      general_location: string;
+      meetup_location: string;
+      meetup_instructions?: string | null;
+    };
+
 const PERSON = "full_name, avatar_url, is_student_verified";
 
 const SELECT = `id, buyer_id, seller_id, last_message, last_message_at,
-  listing:listings!conversations_listing_id_fkey(
-    id, title, price, images, deleted_at, status, stock_quantity, reserved_quantity, listing_type
-  ),
-  conversation_listings(listing_id),
-  buyer:profiles!conversations_buyer_id_fkey(${PERSON}),
-  seller:profiles!conversations_seller_id_fkey(${PERSON})`;
+    listing:listings!conversations_listing_id_fkey(
+      id, title, price, images, deleted_at, status, stock_quantity, reserved_quantity, listing_type
+    ),
+    conversation_listings(listing_id),
+    buyer:profiles!conversations_buyer_id_fkey(${PERSON}),
+    seller:profiles!conversations_seller_id_fkey(${PERSON})`;
 
 const MESSAGE_SELECT =
   "id, conversation_id, sender_id, body, created_at, read_at, image_path, deleted_at, deleted_by, message_type, listing_id";
@@ -176,18 +205,18 @@ export async function fetchConversationListings(
     .from("conversation_listings")
     .select(
       `
-      listing:listings!conversation_listings_listing_id_fkey(
-        id,
-        title,
-        price,
-        images,
-        deleted_at,
-        status,
-        stock_quantity,
-        reserved_quantity,
-        listing_type
-      )
-    `,
+        listing:listings!conversation_listings_listing_id_fkey(
+          id,
+          title,
+          price,
+          images,
+          deleted_at,
+          status,
+          stock_quantity,
+          reserved_quantity,
+          listing_type
+        )
+      `,
     )
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false });
@@ -232,9 +261,9 @@ export async function fetchCodOrderRequests(
     .from("cod_order_requests")
     .select(
       `
-      *,
-      items:cod_order_request_items(*)
-    `,
+        *,
+        items:cod_order_request_items(*)
+      `,
     )
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false });
@@ -248,11 +277,17 @@ export async function saveCodOrderRequest(
   conversationId: string,
   items: CodProposalItemInput[],
   requestId?: string,
+  handover?: CodHandoverInput,
 ): Promise<string> {
+  if (!handover) {
+    throw new Error("Please select a COD handover method.");
+  }
+
   const { data, error } = await supabase.rpc("save_cod_order_request", {
     p_conversation_id: conversationId,
     p_items: items,
     p_request_id: requestId ?? null,
+    p_handover: handover,
   });
 
   if (error) throw error;
@@ -298,6 +333,20 @@ export async function fetchCodTransactionItems(
   if (error) throw error;
 
   return (data ?? []) as CodTransactionItem[];
+}
+
+export async function fetchCodTransactionHandover(
+  transactionId: string,
+): Promise<CodTransactionHandover | null> {
+  const { data, error } = await supabase
+    .from("transaction_handover_details")
+    .select("*")
+    .eq("transaction_id", transactionId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  return data as CodTransactionHandover | null;
 }
 
 export function calculateCodOrderTotal(

@@ -10,6 +10,7 @@ import {
   cancelCodOrderRequest,
   CodOrderRequest,
   CodTransaction,
+  CodTransactionHandover,
   CodTransactionItem,
   confirmCodHandover,
   confirmCodReceipt,
@@ -17,6 +18,7 @@ import {
   ConversationSummary,
   deleteMessage,
   fetchCodOrderRequests,
+  fetchCodTransactionHandover,
   fetchCodTransactionItems,
   fetchCodTransactions,
   fetchConversation,
@@ -67,8 +69,11 @@ import {
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { runOnJS } from "react-native-worklets";
 
 const SCREEN = Dimensions.get("window");
 
@@ -267,8 +272,43 @@ export default function Chat() {
   const [transactionItems, setTransactionItems] = useState<
     Record<string, CodTransactionItem[]>
   >({});
+  const [transactionHandovers, setTransactionHandovers] = useState<
+    Record<string, CodTransactionHandover | null>
+  >({});
 
   const [codModalVisible, setCodModalVisible] = useState(false);
+  const codSheetTranslateY = useSharedValue(0);
+
+  const closeCodModal = () => {
+    codSheetTranslateY.value = 0;
+    setCodModalVisible(false);
+  };
+
+  const codDragGesture = Gesture.Pan()
+    .activeOffsetY(8)
+    .failOffsetX([-15, 15])
+    .onUpdate((event) => {
+      codSheetTranslateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (event.translationY > 100 || event.velocityY > 900) {
+        codSheetTranslateY.value = withTiming(
+          SCREEN.height,
+          { duration: 180 },
+          (finished) => {
+            if (finished) {
+              runOnJS(setCodModalVisible)(false);
+            }
+          },
+        );
+      } else {
+        codSheetTranslateY.value = withSpring(0);
+      }
+    });
+
+  const codSheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: codSheetTranslateY.value }],
+  }));
   const [codLoading, setCodLoading] = useState(false);
 
   const [reportTransactionId, setReportTransactionId] = useState<string | null>(
@@ -336,6 +376,23 @@ export default function Chat() {
         if (!active) return;
 
         setTransactionItems(Object.fromEntries(itemResults));
+
+        const handoverResults = await Promise.all(
+          cod.map(async (transaction) => {
+            try {
+              const handover = await fetchCodTransactionHandover(
+                transaction.id,
+              );
+              return [transaction.id, handover] as const;
+            } catch {
+              return [transaction.id, null] as const;
+            }
+          }),
+        );
+
+        if (!active) return;
+
+        setTransactionHandovers(Object.fromEntries(handoverResults));
 
         if (!isReadOnly) {
           void markConversationRead(id);
@@ -584,6 +641,19 @@ export default function Chat() {
     );
 
     setTransactionItems(Object.fromEntries(itemResults));
+
+    const handoverResults = await Promise.all(
+      cod.map(async (transaction) => {
+        try {
+          const handover = await fetchCodTransactionHandover(transaction.id);
+          return [transaction.id, handover] as const;
+        } catch {
+          return [transaction.id, null] as const;
+        }
+      }),
+    );
+
+    setTransactionHandovers(Object.fromEntries(handoverResults));
   };
 
   const onCancelCodProposal = async (requestId: string) => {
@@ -619,14 +689,62 @@ export default function Chat() {
   };
 
   const onAcceptCodProposal = async (requestId: string) => {
-    if (isReadOnly || codLoading) return;
+    if (isReadOnly || codLoading || !me || !id) return;
 
     setCodLoading(true);
 
     try {
+      // Ambil maklumat proposal sebelum status berubah.
+      const acceptedRequest = codRequests.find(
+        (request) => request.id === requestId,
+      );
+
+      if (!acceptedRequest) {
+        throw new Error("COD proposal not found.");
+      }
+
+      // Terima proposal dan cipta transaksi.
       await acceptCodOrderRequest(requestId);
+
+      // Refresh status dan transaction details.
       await refreshCodTransactions();
-      toast.success("COD transaction created");
+
+      // Hantar notification kepada buyer.
+      const total = acceptedRequest.items.reduce(
+        (sum, item) => sum + item.quantity * Number(item.unit_price),
+        0,
+      );
+
+      const itemLines = acceptedRequest.items.map(
+        (item) =>
+          `• ${item.listing_title} — Qty: ${item.quantity} × RM ${Number(item.unit_price).toFixed(2)}`,
+      );
+
+      const notificationMessage = [
+        "COD Proposal Accepted!",
+        "",
+        "Good news! The seller has accepted your COD proposal.",
+        "",
+        "Accepted Items:",
+        ...itemLines,
+        "",
+        `Total: RM ${total.toFixed(2)}`,
+        "",
+        "Your COD transaction is now active.",
+        "Open this chat to view your transaction and handover details.",
+      ].join("\n");
+
+      try {
+        await sendMessage(id, me, notificationMessage);
+        toast.success("COD accepted. Buyer has been notified.");
+      } catch (notificationError) {
+        // Transaction sudah berjaya diwujudkan.
+        // Jangan anggap acceptance gagal hanya kerana mesej gagal dihantar.
+        console.error("COD acceptance notification error:", notificationError);
+        toast.success(
+          "COD transaction created, but notification could not be sent.",
+        );
+      }
     } catch (error) {
       toast.error(getAuthErrorMessage(error));
     } finally {
@@ -754,18 +872,10 @@ export default function Chat() {
     (transaction) => transaction.status !== "completed",
   );
 
-  const completedTransactions = transactions.filter(
-    (transaction) => transaction.status === "completed",
-  );
-
   const transactionGroups = [
     {
       title: "Active Transactions",
       items: activeTransactions,
-    },
-    {
-      title: "Completed Transactions",
-      items: completedTransactions,
     },
   ].filter((group) => group.items.length > 0);
 
@@ -786,7 +896,10 @@ export default function Chat() {
 
         <Pressable
           style={styles.headerAction}
-          onPress={() => setCodModalVisible(true)}
+          onPress={() => {
+            codSheetTranslateY.value = 0;
+            setCodModalVisible(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel="Open COD proposals and transactions"
         >
@@ -815,17 +928,21 @@ export default function Chat() {
         transparent
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => setCodModalVisible(false)}
+        onRequestClose={closeCodModal}
       >
         <GestureHandlerRootView style={styles.codGestureRoot}>
           <View style={styles.codModalOverlay}>
             <Pressable
               style={styles.codModalBackdrop}
-              onPress={() => setCodModalVisible(false)}
+              onPress={closeCodModal}
             />
 
-            <View style={styles.codModalCard}>
-              <View style={styles.codModalHandle} />
+            <Animated.View style={[styles.codModalCard, codSheetAnimatedStyle]}>
+              <GestureDetector gesture={codDragGesture}>
+                <Animated.View style={styles.codModalDragArea}>
+                  <View style={styles.codModalHandle} />
+                </Animated.View>
+              </GestureDetector>
 
               <View style={styles.codModalHeader}>
                 <View>
@@ -836,7 +953,7 @@ export default function Chat() {
                 </View>
 
                 <Pressable
-                  onPress={() => setCodModalVisible(false)}
+                  onPress={closeCodModal}
                   accessibilityRole="button"
                   accessibilityLabel="Close COD"
                   style={styles.codModalClose}
@@ -872,7 +989,6 @@ export default function Chat() {
                                 <Text style={styles.codItemTitle}>
                                   {item.listing_title}
                                 </Text>
-
                                 <Text style={styles.codDescription}>
                                   Qty: {item.quantity} × RM{" "}
                                   {Number(item.unit_price).toFixed(2)}
@@ -892,7 +1008,6 @@ export default function Chat() {
                             <Text style={styles.codTotalLabel}>
                               Grand Total
                             </Text>
-
                             <Text style={styles.codTotalValue}>
                               RM{" "}
                               {pendingRequest.items
@@ -943,13 +1058,50 @@ export default function Chat() {
                             Review the requested items and quantities.
                           </Text>
 
+                          <View style={styles.codHandoverInfo}>
+                            <View style={styles.codHandoverRow}>
+                              <Ionicons
+                                name="cube-outline"
+                                size={18}
+                                color={theme.colors.primary}
+                              />
+                              <View style={styles.codHandoverText}>
+                                <Text style={styles.codHandoverLabel}>
+                                  Handover Method
+                                </Text>
+                                <Text style={styles.codHandoverValue}>
+                                  {request.handover_method === "seller_delivery"
+                                    ? "Seller Delivery"
+                                    : request.handover_method === "meetup"
+                                      ? "Meet-up"
+                                      : "Not specified"}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View style={styles.codHandoverRow}>
+                              <Ionicons
+                                name="location-outline"
+                                size={18}
+                                color={theme.colors.primary}
+                              />
+                              <View style={styles.codHandoverText}>
+                                <Text style={styles.codHandoverLabel}>
+                                  Campus / Location
+                                </Text>
+                                <Text style={styles.codHandoverValue}>
+                                  {request.general_location || "Not specified"}
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+
                           {request.items.map((item) => (
                             <View key={item.id} style={styles.codProposalItem}>
                               <View style={styles.codItemInfo}>
                                 <Text style={styles.codItemTitle}>
                                   {item.listing_title}
                                 </Text>
-
                                 <Text style={styles.codDescription}>
                                   Qty: {item.quantity} × RM{" "}
                                   {Number(item.unit_price).toFixed(2)}
@@ -969,7 +1121,6 @@ export default function Chat() {
                             <Text style={styles.codTotalLabel}>
                               Grand Total
                             </Text>
-
                             <Text style={styles.codTotalValue}>
                               RM{" "}
                               {request.items
@@ -1020,20 +1171,6 @@ export default function Chat() {
                         </View>
                       ))}
 
-                  {/* Proposal history */}
-                  {codRequests
-                    .filter((request) => request.status !== "pending")
-                    .map((request) => (
-                      <View key={request.id} style={styles.codHistory}>
-                        <Text style={styles.codDescription}>
-                          COD proposal:{" "}
-                          <Text style={styles.codHistoryStatus}>
-                            {request.status.toUpperCase()}
-                          </Text>
-                        </Text>
-                      </View>
-                    ))}
-
                   {/* Transactions */}
                   {transactions.length === 0 ? (
                     <Text style={styles.codDescription}>
@@ -1053,14 +1190,11 @@ export default function Chat() {
 
                         {group.items.map((transaction, index) => {
                           const isSeller = me === transaction.seller_id;
-
                           const confirmed = isSeller
                             ? !!transaction.seller_confirmed_at
                             : !!transaction.buyer_confirmed_at;
-
                           const canConfirm =
                             transaction.status === "pending" && !confirmed;
-
                           const items = transactionItems[transaction.id] ?? [];
 
                           const transactionTotal = items.reduce(
@@ -1124,7 +1258,6 @@ export default function Chat() {
                                         <Text style={styles.codItemTitle}>
                                           {item.listing_title}
                                         </Text>
-
                                         <Text style={styles.codDescription}>
                                           Qty: {item.quantity} × RM{" "}
                                           {Number(item.unit_price).toFixed(2)}
@@ -1157,12 +1290,110 @@ export default function Chat() {
                                     {transaction.listing?.title ??
                                       "Listing unavailable"}
                                   </Text>
-
                                   <Text style={styles.codDescription}>
                                     Quantity: {transaction.quantity}
                                   </Text>
                                 </>
                               )}
+
+                              {(() => {
+                                const handover =
+                                  transactionHandovers[transaction.id];
+
+                                if (!handover) return null;
+
+                                return (
+                                  <View style={styles.codHandoverInfo}>
+                                    <Text style={styles.codSectionTitle}>
+                                      Handover Details
+                                    </Text>
+
+                                    <View style={styles.codHandoverRow}>
+                                      <Ionicons
+                                        name="cube-outline"
+                                        size={18}
+                                        color={theme.colors.primary}
+                                      />
+                                      <View style={styles.codHandoverText}>
+                                        <Text style={styles.codHandoverLabel}>
+                                          Handover Method
+                                        </Text>
+                                        <Text style={styles.codHandoverValue}>
+                                          {handover.handover_method ===
+                                          "seller_delivery"
+                                            ? "Seller Delivery"
+                                            : "Meet-up"}
+                                        </Text>
+                                      </View>
+                                    </View>
+
+                                    {handover.handover_method ===
+                                    "seller_delivery" ? (
+                                      <>
+                                        {[
+                                          [
+                                            "Recipient",
+                                            handover.recipient_name,
+                                          ],
+                                          ["Phone", handover.phone],
+                                          ["Campus", handover.campus],
+                                          ["Block", handover.block],
+                                          ["Room", handover.room],
+                                          [
+                                            "Additional Instructions",
+                                            handover.additional_instructions,
+                                          ],
+                                        ].map(([label, value]) =>
+                                          value ? (
+                                            <View
+                                              key={label}
+                                              style={styles.codHandoverText}
+                                            >
+                                              <Text
+                                                style={styles.codHandoverLabel}
+                                              >
+                                                {label}
+                                              </Text>
+                                              <Text
+                                                style={styles.codHandoverValue}
+                                              >
+                                                {value}
+                                              </Text>
+                                            </View>
+                                          ) : null,
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <View style={styles.codHandoverText}>
+                                          <Text style={styles.codHandoverLabel}>
+                                            Meet-up Location
+                                          </Text>
+                                          <Text style={styles.codHandoverValue}>
+                                            {handover.meetup_location ||
+                                              "Not specified"}
+                                          </Text>
+                                        </View>
+
+                                        {handover.meetup_instructions ? (
+                                          <View style={styles.codHandoverText}>
+                                            <Text
+                                              style={styles.codHandoverLabel}
+                                            >
+                                              Additional Instructions
+                                            </Text>
+                                            <Text
+                                              style={styles.codHandoverValue}
+                                            >
+                                              {handover.meetup_instructions}
+                                            </Text>
+                                          </View>
+                                        ) : null}
+                                      </>
+                                    )}
+                                  </View>
+                                );
+                              })()}
 
                               <Text style={styles.codDescription}>
                                 Seller:{" "}
@@ -1170,7 +1401,6 @@ export default function Chat() {
                                   ? "Confirmed"
                                   : "Waiting"}
                               </Text>
-
                               <Text style={styles.codDescription}>
                                 Buyer:{" "}
                                 {transaction.buyer_confirmed_at
@@ -1246,7 +1476,7 @@ export default function Chat() {
                   )}
                 </View>
               </ScrollView>
-            </View>
+            </Animated.View>
           </View>
         </GestureHandlerRootView>
       </Modal>
@@ -2085,5 +2315,37 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.sm,
     color: theme.colors.text,
+  },
+  codHandoverInfo: {
+    gap: 12,
+    padding: 12,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.background,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  codHandoverRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  codHandoverText: {
+    flex: 1,
+    gap: 3,
+  },
+  codHandoverLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  codHandoverValue: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  codModalDragArea: {
+    width: "100%",
+    alignItems: "center",
+    paddingVertical: 8,
   },
 });

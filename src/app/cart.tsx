@@ -9,7 +9,9 @@ import { Skeleton } from "@/components/Skeleton";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useSaved } from "@/context/SavedContext";
+import { fetchUserAddresses, UserAddress } from "@/lib/addresses";
 import {
+  CodHandoverInput,
   CodProposalItemInput,
   fetchCodOrderRequests,
   getOrCreateConversation,
@@ -28,6 +30,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -160,11 +163,49 @@ export default function Cart() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [codSheetOpen, setCodSheetOpen] = useState(false);
   const [codLoading, setCodLoading] = useState(false);
+  const [addresses, setAddresses] = useState<UserAddress[]>([]);
+  const [handoverMethods, setHandoverMethods] = useState<
+    Record<string, "seller_delivery" | "meetup">
+  >({});
+  const [addressIds, setAddressIds] = useState<Record<string, string>>({});
+  const [meetupLocations, setMeetupLocations] = useState<
+    Record<string, string>
+  >({});
+  const [meetupInstructions, setMeetupInstructions] = useState<
+    Record<string, string>
+  >({});
 
   const load = useCallback(async () => {
     try {
       const data = await fetchCart();
       setRows(data);
+
+      try {
+        const savedAddresses = await fetchUserAddresses();
+        setAddresses(savedAddresses);
+
+        const defaultAddress = savedAddresses.find((a) => a.is_default);
+
+        if (defaultAddress) {
+          setAddressIds((current) => {
+            const next = { ...current };
+
+            for (const row of data) {
+              if (row.listing) {
+                const sellerId = row.listing.seller_id;
+
+                if (!next[sellerId]) {
+                  next[sellerId] = defaultAddress.id;
+                }
+              }
+            }
+
+            return next;
+          });
+        }
+      } catch (addressError) {
+        console.error("Load saved addresses error:", addressError);
+      }
 
       const validIds = new Set(
         data.filter((row) => row.listing).map((row) => row.listing_id),
@@ -288,23 +329,74 @@ export default function Cart() {
     });
   };
 
+  const getGroupHandover = (group: Group): CodHandoverInput | null => {
+    const method = handoverMethods[group.sellerId] ?? "seller_delivery";
+
+    if (method === "seller_delivery") {
+      const selectedAddressId =
+        addressIds[group.sellerId] ??
+        addresses.find((address) => address.is_default)?.id;
+
+      if (!selectedAddressId) {
+        return null;
+      }
+
+      const address = addresses.find((item) => item.id === selectedAddressId);
+
+      if (!address) return null;
+
+      return {
+        method: "seller_delivery",
+        general_location: address.campus,
+        address_id: address.id,
+      };
+    }
+
+    const location = meetupLocations[group.sellerId]?.trim();
+
+    if (!location) return null;
+
+    return {
+      method: "meetup",
+      general_location: "Meet-up",
+      meetup_location: location,
+      meetup_instructions: meetupInstructions[group.sellerId]?.trim() || null,
+    };
+  };
+
   const sendCodProposals = async () => {
     if (isReadOnly || !me || codLoading || selectedGroups.length === 0) {
       return;
     }
 
+    // Validasi semua handover sebelum menghantar mana-mana proposal.
+    const handovers = new Map<string, CodHandoverInput>();
+
+    for (const group of selectedGroups) {
+      const handover = getGroupHandover(group);
+
+      if (!handover) {
+        Alert.alert(
+          "Incomplete handover details",
+          `Please complete the handover details for ${group.seller?.full_name ?? "a seller"}.`,
+        );
+        return;
+      }
+
+      handovers.set(group.sellerId, handover);
+    }
+
     setCodLoading(true);
 
-    const succeeded: string[] = [];
     const failed: string[] = [];
+    const succeeded: string[] = [];
+    const succeededListingIds: string[] = [];
 
     try {
       for (const group of selectedGroups) {
         try {
           let conversationId: string | null = null;
 
-          // Pastikan semua listing seller ini dikaitkan
-          // dengan conversation yang sama.
           for (const item of group.items) {
             const id = await getOrCreateConversation(item.id);
 
@@ -319,7 +411,6 @@ export default function Cart() {
             throw new Error("Could not create seller conversation.");
           }
 
-          // Cari pending proposal buyer dalam conversation ini.
           const requests = await fetchCodOrderRequests(conversationId);
 
           const pendingRequest = requests.find(
@@ -327,14 +418,12 @@ export default function Cart() {
               request.status === "pending" && request.buyer_id === me,
           );
 
-          // Kekalkan item proposal lama apabila auto-update.
           const mergedItems = new Map<string, number>();
 
           pendingRequest?.items.forEach((item) => {
             mergedItems.set(item.listing_id, item.quantity);
           });
 
-          // Tambahkan item yang baru dipilih.
           group.items.forEach((item) => {
             if (!mergedItems.has(item.id)) {
               mergedItems.set(item.id, 1);
@@ -353,7 +442,67 @@ export default function Cart() {
             conversationId,
             proposalItems,
             pendingRequest?.id,
+            handovers.get(group.sellerId)!,
           );
+
+          // Sediakan ringkasan item proposal termasuk item pending terdahulu.
+          const notificationItems = new Map<
+            string,
+            { title: string; quantity: number; unitPrice: number }
+          >();
+
+          pendingRequest?.items.forEach((item) => {
+            notificationItems.set(item.listing_id, {
+              title: item.listing_title,
+              quantity: item.quantity,
+              unitPrice: Number(item.unit_price),
+            });
+          });
+
+          group.items.forEach((item) => {
+            if (!notificationItems.has(item.id)) {
+              notificationItems.set(item.id, {
+                title: item.title,
+                quantity: 1,
+                unitPrice: Number(item.price),
+              });
+            }
+          });
+
+          const itemLines = Array.from(notificationItems.values()).map(
+            (item) =>
+              `• ${item.title.slice(0, 55)} — Qty: ${item.quantity} × RM ${item.unitPrice.toFixed(2)}`,
+          );
+
+          const notificationTotal = Array.from(
+            notificationItems.values(),
+          ).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+
+          const handover = handovers.get(group.sellerId)!;
+
+          const handoverText =
+            handover.method === "seller_delivery"
+              ? `Seller Delivery\nCampus: ${handover.general_location}`
+              : `Meet-up\nLocation: ${handover.meetup_location}`;
+
+          const notificationMessage = [
+            pendingRequest ? "COD Proposal Updated" : "New COD Proposal",
+            "",
+            "Buyer has submitted a COD proposal.",
+            "",
+            "Items:",
+            ...itemLines,
+            "",
+            `Total: RM ${notificationTotal.toFixed(2)}`,
+            "",
+            `Handover Method: ${handoverText}`,
+            "",
+            "Open this chat to review and respond.",
+          ].join("\n");
+
+          await sendMessage(conversationId, me, notificationMessage);
+
+          succeededListingIds.push(...group.items.map((item) => item.id));
 
           succeeded.push(group.seller?.full_name ?? "Seller");
         } catch (error) {
@@ -362,6 +511,12 @@ export default function Cart() {
           );
         }
       }
+
+      succeededListingIds.forEach((id) => toggleCart(id));
+
+      setSelectedIds((current) =>
+        current.filter((id) => !succeededListingIds.includes(id)),
+      );
 
       setCodSheetOpen(false);
 
@@ -526,6 +681,211 @@ export default function Cart() {
                     Selected ({selectedCount} items)
                   </Text>
                   <PriceDisplay value={selectedTotal} decimals={2} size="lg" />
+                </View>
+
+                <View style={styles.handoverSection}>
+                  <Text style={styles.handoverTitle}>Handover method</Text>
+
+                  {selectedGroups.map((group) => {
+                    const method =
+                      handoverMethods[group.sellerId] ?? "seller_delivery";
+
+                    const selectedAddressId =
+                      addressIds[group.sellerId] ??
+                      addresses.find((address) => address.is_default)?.id ??
+                      "";
+
+                    return (
+                      <View key={group.sellerId} style={styles.handoverCard}>
+                        <Text style={styles.handoverSeller}>
+                          {group.seller?.full_name ?? "Seller"}
+                        </Text>
+
+                        <View style={styles.methodRow}>
+                          <Pressable
+                            style={[
+                              styles.methodButton,
+                              method === "seller_delivery" &&
+                                styles.methodSelected,
+                            ]}
+                            onPress={() =>
+                              setHandoverMethods((current) => ({
+                                ...current,
+                                [group.sellerId]: "seller_delivery",
+                              }))
+                            }
+                          >
+                            <Ionicons
+                              name="car-outline"
+                              size={18}
+                              color={
+                                method === "seller_delivery"
+                                  ? "#FFFFFF"
+                                  : theme.colors.text
+                              }
+                            />
+                            <Text
+                              style={[
+                                styles.methodText,
+                                method === "seller_delivery" &&
+                                  styles.methodTextSelected,
+                              ]}
+                            >
+                              Seller Delivery
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            style={[
+                              styles.methodButton,
+                              method === "meetup" && styles.methodSelected,
+                            ]}
+                            onPress={() =>
+                              setHandoverMethods((current) => ({
+                                ...current,
+                                [group.sellerId]: "meetup",
+                              }))
+                            }
+                          >
+                            <Ionicons
+                              name="people-outline"
+                              size={18}
+                              color={
+                                method === "meetup"
+                                  ? "#FFFFFF"
+                                  : theme.colors.text
+                              }
+                            />
+                            <Text
+                              style={[
+                                styles.methodText,
+                                method === "meetup" &&
+                                  styles.methodTextSelected,
+                              ]}
+                            >
+                              Meet-up
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        {method === "seller_delivery" ? (
+                          <View style={styles.handoverDetails}>
+                            {addresses.length === 0 ? (
+                              <>
+                                <Text style={styles.handoverHint}>
+                                  You haven't saved any address yet.
+                                </Text>
+                                <Pressable
+                                  onPress={() => router.push("/my-address")}
+                                >
+                                  <Text style={styles.addressLink}>
+                                    Add address
+                                  </Text>
+                                </Pressable>
+                              </>
+                            ) : (
+                              <>
+                                <Text style={styles.handoverLabel}>
+                                  Select delivery address
+                                </Text>
+
+                                {addresses.map((address) => (
+                                  <Pressable
+                                    key={address.id}
+                                    style={[
+                                      styles.addressOption,
+                                      selectedAddressId === address.id &&
+                                        styles.addressOptionSelected,
+                                    ]}
+                                    onPress={() =>
+                                      setAddressIds((current) => ({
+                                        ...current,
+                                        [group.sellerId]: address.id,
+                                      }))
+                                    }
+                                  >
+                                    <Ionicons
+                                      name={
+                                        selectedAddressId === address.id
+                                          ? "radio-button-on"
+                                          : "radio-button-off"
+                                      }
+                                      size={19}
+                                      color={theme.colors.primary}
+                                    />
+
+                                    <View style={styles.addressOptionText}>
+                                      <Text style={styles.addressOptionTitle}>
+                                        {address.label}
+                                        {address.is_default ? " (Default)" : ""}
+                                      </Text>
+                                      <Text style={styles.handoverHint}>
+                                        {address.campus}
+                                        {address.block
+                                          ? ` • ${address.block}`
+                                          : ""}
+                                        {address.room
+                                          ? ` • ${address.room}`
+                                          : ""}
+                                      </Text>
+                                    </View>
+                                  </Pressable>
+                                ))}
+
+                                <Pressable
+                                  onPress={() => router.push("/my-address")}
+                                >
+                                  <Text style={styles.addressLink}>
+                                    Manage saved addresses
+                                  </Text>
+                                </Pressable>
+                              </>
+                            )}
+                          </View>
+                        ) : (
+                          <View style={styles.handoverDetails}>
+                            <Text style={styles.handoverLabel}>
+                              Meet-up location
+                            </Text>
+
+                            <TextInput
+                              style={styles.handoverInput}
+                              placeholder="e.g. UiTM Machang, library entrance"
+                              placeholderTextColor={theme.colors.textMuted}
+                              value={meetupLocations[group.sellerId] ?? ""}
+                              onChangeText={(value) =>
+                                setMeetupLocations((current) => ({
+                                  ...current,
+                                  [group.sellerId]: value,
+                                }))
+                              }
+                            />
+
+                            <Text style={styles.handoverLabel}>
+                              Additional instructions (optional)
+                            </Text>
+
+                            <TextInput
+                              style={[
+                                styles.handoverInput,
+                                styles.handoverMultiline,
+                              ]}
+                              placeholder="Additional details..."
+                              placeholderTextColor={theme.colors.textMuted}
+                              multiline
+                              value={meetupInstructions[group.sellerId] ?? ""}
+                              onChangeText={(value) =>
+                                setMeetupInstructions((current) => ({
+                                  ...current,
+                                  [group.sellerId]: value,
+                                }))
+                              }
+                            />
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
 
                 <Button
@@ -714,5 +1074,110 @@ const styles = StyleSheet.create({
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
+  },
+  handoverSection: {
+    gap: theme.spacing.md,
+  },
+  handoverTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  handoverCard: {
+    padding: theme.spacing.md,
+    gap: theme.spacing.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.background,
+  },
+  handoverSeller: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  methodRow: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+  },
+  methodButton: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+  },
+  methodSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  methodText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 11,
+    color: theme.colors.text,
+  },
+  methodTextSelected: {
+    color: "#FFFFFF",
+  },
+  handoverDetails: {
+    gap: theme.spacing.sm,
+  },
+  handoverLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  handoverHint: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    color: theme.colors.textMuted,
+  },
+  addressOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.sm,
+  },
+  addressOptionSelected: {
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  addressOptionText: {
+    flex: 1,
+    gap: 3,
+  },
+  addressOptionTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  addressLink: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.primary,
+  },
+  handoverInput: {
+    minHeight: 46,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+  },
+  handoverMultiline: {
+    minHeight: 76,
+    textAlignVertical: "top",
   },
 });
