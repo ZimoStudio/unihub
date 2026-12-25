@@ -16,6 +16,7 @@ import {
   ConversationSummary,
   fetchConversations,
   getOrCreateConversation,
+  sendProductInquiryMessage,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
@@ -243,7 +244,15 @@ export default function ListingDetailScreen() {
     if (!item || session?.user.id !== item.seller_id) return;
 
     fetchConversations()
-      .then((all) => setInquiries(all.filter((c) => c.listing?.id === item.id)))
+      .then((all) =>
+        setInquiries(
+          all.filter((c) =>
+            c.conversation_listings?.some(
+              (listing) => listing.listing_id === item.id,
+            ),
+          ),
+        ),
+      )
       .catch(() => {});
   }, [item?.id, item?.seller_id, session?.user.id]);
 
@@ -323,21 +332,23 @@ export default function ListingDetailScreen() {
       toast.error("Your account is in read-only mode.");
       return;
     }
-    if (!session || !item) return;
+
+    if (!session || !item || contacting) return;
 
     setContacting(true);
 
     try {
-      const convId = await getOrCreateConversation(
-        item.id,
-        item.seller_id,
-        session.user.id,
-      );
+      const convId = await getOrCreateConversation(item.id);
 
-      router.push({ pathname: "/chat/[id]", params: { id: convId } });
-    } catch (e) {
-      console.error("CONTACT SELLER ERROR:", e);
-      toast.error(getAuthErrorMessage(e));
+      await sendProductInquiryMessage(convId, item.id);
+
+      router.push({
+        pathname: "/chat/[id]",
+        params: { id: convId },
+      });
+    } catch (error) {
+      console.error("CONTACT SELLER ERROR:", error);
+      toast.error(getAuthErrorMessage(error));
     } finally {
       setContacting(false);
     }

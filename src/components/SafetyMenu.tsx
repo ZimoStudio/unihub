@@ -4,6 +4,7 @@ import { Button } from "@/components/Button";
 import { ConfirmBody } from "@/components/ConfirmSheet";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
+import { hideConversation } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
   blockUser,
@@ -14,7 +15,14 @@ import {
 import { toast } from "@/lib/toast";
 import { Ionicons } from "@expo/vector-icons";
 import { ComponentProps, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 type Mode = "menu" | "block" | "report";
@@ -25,7 +33,9 @@ type Props = {
   targetAvatarUrl?: string | null;
   listingId?: string | null;
   listingTitle?: string | null;
+  conversationId?: string;
   onBlocked: () => void;
+  onHidden?: () => void;
 };
 
 function Target({
@@ -106,7 +116,9 @@ export function SafetyMenu({
   targetAvatarUrl,
   listingId,
   listingTitle,
+  conversationId,
   onBlocked,
+  onHidden,
 }: Props) {
   const { session } = useAuth();
   const me = session?.user.id;
@@ -177,6 +189,33 @@ export function SafetyMenu({
     }
   };
 
+  const confirmHideConversation = () => {
+    if (!conversationId) return;
+
+    setOpen(false);
+
+    Alert.alert(
+      "Hide Conversation",
+      "This conversation will be hidden from your inbox. Messages will not be deleted, and the other participant can still see the conversation.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Hide",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await hideConversation(conversationId);
+              toast.success("Conversation hidden");
+              onHidden?.();
+            } catch (e) {
+              toast.error(getAuthErrorMessage(e));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   let title = "Options";
   let body;
   let footer;
@@ -199,6 +238,15 @@ export function SafetyMenu({
             destructive
             onPress={() => goTo("block")}
           />
+          {conversationId && (
+            <Option
+              icon="eye-off-outline"
+              label="Hide Conversation"
+              description="Remove this conversation from your inbox. Messages won't be deleted."
+              destructive
+              onPress={confirmHideConversation}
+            />
+          )}
         </View>
       </>
     );

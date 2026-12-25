@@ -9,14 +9,27 @@ import { Skeleton } from "@/components/Skeleton";
 import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useSaved } from "@/context/SavedContext";
-import { getOrCreateConversation, sendMessage } from "@/lib/chat";
+import {
+  CodProposalItemInput,
+  fetchCodOrderRequests,
+  getOrCreateConversation,
+  saveCodOrderRequest,
+  sendMessage,
+} from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { CartListing, CartRow, fetchCart } from "@/lib/saved";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Group = {
@@ -36,6 +49,33 @@ function buildMessage(g: Group) {
   ].join("\n");
 }
 
+function SelectionControl({
+  selected,
+  onPress,
+  label,
+}: {
+  selected: boolean;
+  onPress: () => void;
+  label: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={styles.checkbox}
+    >
+      <Ionicons
+        name={selected ? "checkbox" : "square-outline"}
+        size={23}
+        color={selected ? theme.colors.primary : theme.colors.textMuted}
+      />
+    </Pressable>
+  );
+}
+
 function ItemRow({
   title,
   price,
@@ -43,6 +83,8 @@ function ItemRow({
   unavailable,
   onRemove,
   isReadOnly,
+  selected,
+  onToggleSelect,
 }: {
   title: string;
   price?: number;
@@ -50,9 +92,19 @@ function ItemRow({
   unavailable?: boolean;
   onRemove: () => void;
   isReadOnly: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
 }) {
   return (
     <View style={styles.item}>
+      {!unavailable && !isReadOnly && onToggleSelect && (
+        <SelectionControl
+          selected={!!selected}
+          onPress={onToggleSelect}
+          label={`Select ${title}`}
+        />
+      )}
+
       {image ? (
         <Image
           source={{ uri: image }}
@@ -71,6 +123,7 @@ function ItemRow({
           />
         </View>
       )}
+
       <View style={styles.itemText}>
         <Text
           style={[styles.itemTitle, unavailable && styles.muted]}
@@ -80,6 +133,7 @@ function ItemRow({
         </Text>
         {price !== undefined && <PriceDisplay value={price} decimals={2} />}
       </View>
+
       {!isReadOnly && (
         <IconButton
           icon="close"
@@ -103,10 +157,21 @@ export default function Cart() {
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<Group | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [codSheetOpen, setCodSheetOpen] = useState(false);
+  const [codLoading, setCodLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setRows(await fetchCart());
+      const data = await fetchCart();
+      setRows(data);
+
+      const validIds = new Set(
+        data.filter((row) => row.listing).map((row) => row.listing_id),
+      );
+
+      setSelectedIds((current) => current.filter((id) => validIds.has(id)));
+
       setError(null);
     } catch (e) {
       setError(getAuthErrorMessage(e));
@@ -142,6 +207,54 @@ export default function Cart() {
   );
   const total = available.reduce((sum, r) => sum + Number(r.listing!.price), 0);
 
+  const selectedGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => selectedIds.includes(item.id)),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const selectedCount = selectedGroups.reduce(
+    (sum, group) => sum + group.items.length,
+    0,
+  );
+
+  const selectedTotal = selectedGroups.reduce(
+    (sum, group) =>
+      sum +
+      group.items.reduce((subtotal, item) => subtotal + Number(item.price), 0),
+    0,
+  );
+
+  const toggleSelected = (listingId: string) => {
+    setSelectedIds((current) =>
+      current.includes(listingId)
+        ? current.filter((id) => id !== listingId)
+        : [...current, listingId],
+    );
+  };
+
+  const toggleSellerSelection = (group: Group) => {
+    const allSelected = group.items.every((item) =>
+      selectedIds.includes(item.id),
+    );
+
+    setSelectedIds((current) => {
+      if (allSelected) {
+        return current.filter(
+          (id) => !group.items.some((item) => item.id === id),
+        );
+      }
+
+      return [
+        ...current,
+        ...group.items
+          .filter((item) => !current.includes(item.id))
+          .map((item) => item.id),
+      ];
+    });
+  };
+
   const openSheet = (g: Group) => {
     if (isReadOnly) return;
 
@@ -152,14 +265,127 @@ export default function Cart() {
   // Mesti melempar ralat jika gagal: ConfirmSheet memaparkannya
   const send = async () => {
     if (isReadOnly || !target || !me) return;
-    const convId = await getOrCreateConversation(
-      target.items[0].id,
-      target.sellerId,
-      me,
-    );
+
+    const [firstItem, ...otherItems] = target.items;
+    if (!firstItem) return;
+
+    const convId = await getOrCreateConversation(firstItem.id);
+
+    for (const item of otherItems) {
+      const itemConvId = await getOrCreateConversation(item.id);
+
+      if (itemConvId !== convId) {
+        throw new Error("Seller conversation mismatch.");
+      }
+    }
+
     await sendMessage(convId, me, buildMessage(target));
+
     setSheetOpen(false);
-    router.push({ pathname: "/chat/[id]", params: { id: convId } });
+    router.push({
+      pathname: "/chat/[id]",
+      params: { id: convId },
+    });
+  };
+
+  const sendCodProposals = async () => {
+    if (isReadOnly || !me || codLoading || selectedGroups.length === 0) {
+      return;
+    }
+
+    setCodLoading(true);
+
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+
+    try {
+      for (const group of selectedGroups) {
+        try {
+          let conversationId: string | null = null;
+
+          // Pastikan semua listing seller ini dikaitkan
+          // dengan conversation yang sama.
+          for (const item of group.items) {
+            const id = await getOrCreateConversation(item.id);
+
+            if (conversationId && conversationId !== id) {
+              throw new Error("Seller conversation mismatch.");
+            }
+
+            conversationId = id;
+          }
+
+          if (!conversationId) {
+            throw new Error("Could not create seller conversation.");
+          }
+
+          // Cari pending proposal buyer dalam conversation ini.
+          const requests = await fetchCodOrderRequests(conversationId);
+
+          const pendingRequest = requests.find(
+            (request) =>
+              request.status === "pending" && request.buyer_id === me,
+          );
+
+          // Kekalkan item proposal lama apabila auto-update.
+          const mergedItems = new Map<string, number>();
+
+          pendingRequest?.items.forEach((item) => {
+            mergedItems.set(item.listing_id, item.quantity);
+          });
+
+          // Tambahkan item yang baru dipilih.
+          group.items.forEach((item) => {
+            if (!mergedItems.has(item.id)) {
+              mergedItems.set(item.id, 1);
+            }
+          });
+
+          const proposalItems: CodProposalItemInput[] = Array.from(
+            mergedItems,
+            ([listing_id, quantity]) => ({
+              listing_id,
+              quantity,
+            }),
+          );
+
+          await saveCodOrderRequest(
+            conversationId,
+            proposalItems,
+            pendingRequest?.id,
+          );
+
+          succeeded.push(group.seller?.full_name ?? "Seller");
+        } catch (error) {
+          failed.push(
+            `${group.seller?.full_name ?? "Seller"}: ${getAuthErrorMessage(error)}`,
+          );
+        }
+      }
+
+      setCodSheetOpen(false);
+
+      if (failed.length === 0) {
+        Alert.alert(
+          "COD proposals sent",
+          `${succeeded.length} seller proposal(s) successfully sent or updated.`,
+        );
+      } else {
+        Alert.alert(
+          succeeded.length > 0
+            ? "Some proposals were sent"
+            : "Unable to send proposals",
+          [
+            succeeded.length > 0 ? `Successful: ${succeeded.join(", ")}` : "",
+            ...failed,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        );
+      }
+    } finally {
+      setCodLoading(false);
+    }
   };
 
   return (
@@ -211,6 +437,16 @@ export default function Cart() {
                   <Text style={styles.muted}>
                     {g.items.length} {g.items.length === 1 ? "item" : "items"}
                   </Text>
+
+                  {!isReadOnly && (
+                    <SelectionControl
+                      selected={g.items.every((item) =>
+                        selectedIds.includes(item.id),
+                      )}
+                      onPress={() => toggleSellerSelection(g)}
+                      label={`Select all items from ${g.seller?.full_name ?? "seller"}`}
+                    />
+                  )}
                 </View>
 
                 {g.items.map((it) => (
@@ -219,8 +455,15 @@ export default function Cart() {
                     title={it.title}
                     price={it.price}
                     image={it.thumbnail_images?.[0] || it.images?.[0]}
-                    onRemove={() => toggleCart(it.id)}
+                    onRemove={() => {
+                      toggleCart(it.id);
+                      setSelectedIds((current) =>
+                        current.filter((id) => id !== it.id),
+                      );
+                    }}
                     isReadOnly={isReadOnly}
+                    selected={selectedIds.includes(it.id)}
+                    onToggleSelect={() => toggleSelected(it.id)}
                   />
                 ))}
 
@@ -276,6 +519,30 @@ export default function Cart() {
                 </Text>
               </View>
             )}
+            {!isReadOnly && (
+              <View style={styles.codSection}>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>
+                    Selected ({selectedCount} items)
+                  </Text>
+                  <PriceDisplay value={selectedTotal} decimals={2} size="lg" />
+                </View>
+
+                <Button
+                  title={
+                    codLoading
+                      ? "Sending proposals..."
+                      : `Send COD Proposal (${selectedCount})`
+                  }
+                  disabled={selectedCount === 0 || codLoading}
+                  onPress={() => setCodSheetOpen(true)}
+                />
+
+                <Text style={styles.note}>
+                  Separate COD proposals will be sent to each selected seller.
+                </Text>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -295,6 +562,40 @@ export default function Cart() {
             <Text style={styles.previewText}>{buildMessage(target)}</Text>
           </View>
         )}
+      </ConfirmSheet>
+      <ConfirmSheet
+        visible={codSheetOpen && !isReadOnly}
+        onClose={() => {
+          if (!codLoading) setCodSheetOpen(false);
+        }}
+        title="COD Proposal"
+        icon="cart-outline"
+        heading="Send COD proposals?"
+        message="Your selected items will be grouped into separate proposals for each seller. Existing pending proposals will be updated automatically."
+        confirmLabel={codLoading ? "Sending..." : "Send proposals"}
+        onConfirm={sendCodProposals}
+      >
+        <View style={styles.preview}>
+          {selectedGroups.map((group) => (
+            <View key={group.sellerId} style={{ gap: theme.spacing.xs }}>
+              <Text style={styles.previewText}>
+                {group.seller?.full_name ?? "Seller"} — {group.items.length}{" "}
+                item(s)
+              </Text>
+
+              {group.items.map((item) => (
+                <Text key={item.id} style={styles.note}>
+                  • {item.title}
+                </Text>
+              ))}
+            </View>
+          ))}
+
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Selected total</Text>
+            <PriceDisplay value={selectedTotal} decimals={2} />
+          </View>
+        </View>
       </ConfirmSheet>
     </SafeAreaView>
   );
@@ -399,5 +700,19 @@ const styles = StyleSheet.create({
     fontSize: theme.font.sm,
     lineHeight: 20,
     color: theme.colors.text,
+  },
+  checkbox: {
+    width: 28,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  codSection: {
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
   },
 });

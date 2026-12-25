@@ -8,6 +8,10 @@ export type Message = {
   created_at: string;
   read_at: string | null;
   image_path: string | null;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  message_type: "text" | "image" | "product_inquiry";
+  listing_id: string | null;
   image_url?: string | null;
 };
 
@@ -23,7 +27,13 @@ type ListingLite = {
   price: number;
   images: string[];
   deleted_at: string | null;
+  status: string;
+  stock_quantity: number;
+  reserved_quantity: number;
+  listing_type: "stock" | "used";
 } | null;
+
+export type ConversationListing = NonNullable<ListingLite>;
 
 export type ConversationSummary = {
   id: string;
@@ -34,45 +44,70 @@ export type ConversationSummary = {
   listing: ListingLite;
   buyer: PersonLite | null;
   seller: PersonLite | null;
+  conversation_listings: { listing_id: string }[];
+};
+
+export type CodOrderRequestItem = {
+  id: string;
+  request_id: string;
+  listing_id: string;
+  listing_title: string;
+  quantity: number;
+  unit_price: number;
+  created_at: string;
+};
+
+export type CodOrderRequest = {
+  id: string;
+  conversation_id: string;
+  buyer_id: string;
+  seller_id: string;
+  status: "pending" | "accepted" | "rejected" | "cancelled";
+  transaction_id: string | null;
+  created_at: string;
+  updated_at: string;
+  responded_at: string | null;
+  items: CodOrderRequestItem[];
+};
+
+export type CodTransactionItem = {
+  id: string;
+  transaction_id: string;
+  listing_id: string;
+  listing_title: string;
+  quantity: number;
+  unit_price: number;
+  image_url: string | null;
+  created_at: string;
+};
+
+export type CodProposalItemInput = {
+  listing_id: string;
+  quantity: number;
 };
 
 const PERSON = "full_name, avatar_url, is_student_verified";
 
 const SELECT = `id, buyer_id, seller_id, last_message, last_message_at,
-  listing:listings(id, title, price, images, deleted_at),
+  listing:listings!conversations_listing_id_fkey(
+    id, title, price, images, deleted_at, status, stock_quantity, reserved_quantity, listing_type
+  ),
+  conversation_listings(listing_id),
   buyer:profiles!conversations_buyer_id_fkey(${PERSON}),
   seller:profiles!conversations_seller_id_fkey(${PERSON})`;
 
 const MESSAGE_SELECT =
-  "id, conversation_id, sender_id, body, created_at, read_at, image_path";
+  "id, conversation_id, sender_id, body, created_at, read_at, image_path, deleted_at, deleted_by, message_type, listing_id";
 
 export async function getOrCreateConversation(
   listingId: string,
-  sellerId: string,
-  buyerId: string,
-) {
-  const existing = await supabase
-    .from("conversations")
-    .select("id")
-    .eq("listing_id", listingId)
-    .eq("buyer_id", buyerId)
-    .maybeSingle();
+): Promise<string> {
+  const { data, error } = await supabase.rpc("get_or_create_conversation", {
+    p_listing_id: listingId,
+  });
 
-  if (existing.error) throw existing.error;
-  if (existing.data) return existing.data.id as string;
-
-  const created = await supabase
-    .from("conversations")
-    .insert({
-      listing_id: listingId,
-      buyer_id: buyerId,
-      seller_id: sellerId,
-    })
-    .select("id")
-    .single();
-
-  if (created.error) throw created.error;
-  return created.data.id as string;
+  if (error) throw error;
+  return data as string;
 }
 
 export async function fetchConversations(): Promise<ConversationSummary[]> {
@@ -89,7 +124,31 @@ export async function fetchConversations(): Promise<ConversationSummary[]> {
     .select(SELECT)
     .not("last_message", "is", null)
     .or(
-      `and(buyer_id.eq.${user.id},buyer_deleted_at.is.null),and(seller_id.eq.${user.id},seller_deleted_at.is.null)`,
+      `and(buyer_id.eq.${user.id},buyer_deleted_at.is.null,buyer_conversation_deleted_at.is.null),and(seller_id.eq.${user.id},seller_deleted_at.is.null,seller_conversation_deleted_at.is.null)`,
+    )
+    .order("last_message_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []) as unknown as ConversationSummary[];
+}
+
+export async function fetchHiddenConversations(): Promise<
+  ConversationSummary[]
+> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw authError;
+  if (!user) throw new Error("User not authenticated");
+
+  const { data, error } = await supabase
+    .from("conversations")
+    .select(SELECT)
+    .not("last_message", "is", null)
+    .or(
+      `and(buyer_id.eq.${user.id},buyer_deleted_at.not.is.null,buyer_conversation_deleted_at.is.null),and(seller_id.eq.${user.id},seller_deleted_at.not.is.null,seller_conversation_deleted_at.is.null)`,
     )
     .order("last_message_at", { ascending: false });
 
@@ -110,12 +169,144 @@ export async function fetchConversation(
   return data as unknown as ConversationSummary;
 }
 
+export async function fetchConversationListings(
+  conversationId: string,
+): Promise<ConversationListing[]> {
+  const { data, error } = await supabase
+    .from("conversation_listings")
+    .select(
+      `
+      listing:listings!conversation_listings_listing_id_fkey(
+        id,
+        title,
+        price,
+        images,
+        deleted_at,
+        status,
+        stock_quantity,
+        reserved_quantity,
+        listing_type
+      )
+    `,
+    )
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? [])
+    .flatMap((row) => row.listing ?? [])
+    .filter((listing): listing is ConversationListing => listing != null);
+}
+
 export async function hideConversation(conversationId: string): Promise<void> {
   const { error } = await supabase.rpc("hide_conversation", {
     p_conversation_id: conversationId,
   });
 
   if (error) throw error;
+}
+
+export async function unhideConversation(conversationId: string) {
+  const { error } = await supabase.rpc("unhide_conversation", {
+    p_conversation_id: conversationId,
+  });
+
+  if (error) throw error;
+}
+
+export async function deleteConversation(
+  conversationId: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("delete_conversation", {
+    p_conversation_id: conversationId,
+  });
+
+  if (error) throw error;
+}
+
+export async function fetchCodOrderRequests(
+  conversationId: string,
+): Promise<CodOrderRequest[]> {
+  const { data, error } = await supabase
+    .from("cod_order_requests")
+    .select(
+      `
+      *,
+      items:cod_order_request_items(*)
+    `,
+    )
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? []) as CodOrderRequest[];
+}
+
+export async function saveCodOrderRequest(
+  conversationId: string,
+  items: CodProposalItemInput[],
+  requestId?: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc("save_cod_order_request", {
+    p_conversation_id: conversationId,
+    p_items: items,
+    p_request_id: requestId ?? null,
+  });
+
+  if (error) throw error;
+  return data as string;
+}
+
+export async function cancelCodOrderRequest(requestId: string): Promise<void> {
+  const { error } = await supabase.rpc("cancel_cod_order_request", {
+    p_request_id: requestId,
+  });
+
+  if (error) throw error;
+}
+
+export async function rejectCodOrderRequest(requestId: string): Promise<void> {
+  const { error } = await supabase.rpc("reject_cod_order_request", {
+    p_request_id: requestId,
+  });
+
+  if (error) throw error;
+}
+
+export async function acceptCodOrderRequest(
+  requestId: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc("accept_cod_order_request", {
+    p_request_id: requestId,
+  });
+
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchCodTransactionItems(
+  transactionId: string,
+): Promise<CodTransactionItem[]> {
+  const { data, error } = await supabase
+    .from("transaction_items")
+    .select("*")
+    .eq("transaction_id", transactionId)
+    .order("created_at", { ascending: true });
+
+  if (error) throw error;
+
+  return (data ?? []) as CodTransactionItem[];
+}
+
+export function calculateCodOrderTotal(
+  items: Pick<CodOrderRequestItem, "quantity" | "unit_price">[],
+): number {
+  return items.reduce(
+    (total, item) => total + item.quantity * Number(item.unit_price),
+    0,
+  );
 }
 
 export async function fetchUnreadCounts(
@@ -138,7 +329,6 @@ export async function fetchUnreadCounts(
   return counts;
 }
 
-// Disusun dari terbaru ke lama (untuk FlatList inverted)
 export async function fetchMessages(
   conversationId: string,
 ): Promise<Message[]> {
@@ -164,6 +354,7 @@ export async function sendMessage(
       conversation_id: conversationId,
       sender_id: senderId,
       body,
+      message_type: "text",
     })
     .select(MESSAGE_SELECT)
     .single();
@@ -172,7 +363,49 @@ export async function sendMessage(
   return data as Message;
 }
 
-// Hantar mesej gambar. "[Photo]" digunakan sebagai preview dalam inbox.
+export async function sendProductInquiryMessage(
+  conversationId: string,
+  listingId: string,
+) {
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError) throw userError;
+  if (!user) throw new Error("Authentication required");
+
+  // Elakkan inquiry berganda untuk listing yang sama dalam conversation ini.
+  const { data: existing, error: existingError } = await supabase
+    .from("messages")
+    .select("id")
+    .eq("conversation_id", conversationId)
+    .eq("sender_id", user.id)
+    .eq("message_type", "product_inquiry")
+    .eq("listing_id", listingId)
+    .is("deleted_at", null)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingError) throw existingError;
+  if (existing) return null;
+
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      sender_id: user.id,
+      body: "Product inquiry",
+      message_type: "product_inquiry",
+      listing_id: listingId,
+    })
+    .select(MESSAGE_SELECT)
+    .single();
+
+  if (error) throw error;
+  return data as Message;
+}
+
 export async function sendImageMessage(
   conversationId: string,
   senderId: string,
@@ -185,6 +418,7 @@ export async function sendImageMessage(
       sender_id: senderId,
       body: "[Photo]",
       image_path: imagePath,
+      message_type: "image",
     })
     .select(MESSAGE_SELECT)
     .single();
@@ -199,6 +433,14 @@ export async function markConversationRead(conversationId: string) {
   });
 }
 
+export async function deleteMessage(messageId: string): Promise<void> {
+  const { error } = await supabase.rpc("delete_message", {
+    p_message_id: messageId,
+  });
+
+  if (error) throw error;
+}
+
 export type CodTransaction = {
   id: string;
   conversation_id: string;
@@ -209,6 +451,10 @@ export type CodTransaction = {
   seller_confirmed_at: string | null;
   buyer_confirmed_at: string | null;
   status: "pending" | "completed" | "disputed" | "needs_review" | "expired";
+  listing: {
+    id: string;
+    title: string;
+  } | null;
   completed_at: string | null;
   created_at: string;
 };
@@ -240,7 +486,7 @@ export async function fetchCodTransactions(
 ): Promise<CodTransaction[]> {
   const { data, error } = await supabase
     .from("transactions")
-    .select("*")
+    .select("*, listing:listings(id, title)")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false });
 
@@ -253,7 +499,7 @@ export async function fetchCodTransaction(
 ): Promise<CodTransaction | null> {
   const { data, error } = await supabase
     .from("transactions")
-    .select("*")
+    .select("*, listing:listings(id, title)")
     .eq("conversation_id", conversationId)
     .in("status", ["pending", "needs_review"])
     .order("created_at", { ascending: false })
@@ -266,9 +512,11 @@ export async function fetchCodTransaction(
 
 export async function createCodTransaction(
   conversationId: string,
+  listingId: string,
 ): Promise<string> {
   const { data, error } = await supabase.rpc("create_cod_transaction", {
     p_conversation_id: conversationId,
+    p_listing_id: listingId,
   });
 
   if (error) throw error;

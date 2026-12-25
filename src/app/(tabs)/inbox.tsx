@@ -6,9 +6,12 @@ import { theme } from "@/constants/appTheme";
 import { useAuth } from "@/context/AuthContext";
 import {
   ConversationSummary,
+  deleteConversation,
   fetchConversations,
+  fetchHiddenConversations,
   fetchUnreadCounts,
   hideConversation,
+  unhideConversation,
 } from "@/lib/chat";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
@@ -62,6 +65,15 @@ function InboxSkeleton() {
   );
 }
 
+type InboxFilter = "all" | "buyer" | "seller" | "hidden";
+
+const INBOX_FILTERS: { label: string; value: InboxFilter }[] = [
+  { label: "All", value: "all" },
+  { label: "Buyer", value: "buyer" },
+  { label: "Seller", value: "seller" },
+  { label: "Hidden", value: "hidden" },
+];
+
 export default function Inbox() {
   const { session, isReadOnly } = useAuth();
   const router = useRouter();
@@ -72,20 +84,36 @@ export default function Inbox() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [hiddenItems, setHiddenItems] = useState<ConversationSummary[]>([]);
+
+  const filteredItems =
+    filter === "hidden"
+      ? hiddenItems
+      : items.filter((item) => {
+          if (filter === "buyer") return me === item.buyer_id;
+          if (filter === "seller") return me === item.seller_id;
+          return true;
+        });
 
   // Pulang mesej ralat, atau null jika berjaya
   const load = useCallback(async (): Promise<string | null> => {
     if (!me) return null;
     try {
-      const [c, u] = await Promise.all([
+      const [c, h, u] = await Promise.all([
         fetchConversations(),
+        fetchHiddenConversations(),
         fetchUnreadCounts(me),
       ]);
+
       setItems(c);
+      setHiddenItems(h);
       setUnread(u);
       setError(null);
       return null;
     } catch (e) {
+      console.error("[INBOX LOAD ERROR]", e);
+
       const message = getAuthErrorMessage(e);
       setError(message);
       return message;
@@ -145,15 +173,8 @@ export default function Inbox() {
             try {
               await hideConversation(conversationId);
 
-              setItems((current) =>
-                current.filter((item) => item.id !== conversationId),
-              );
-
-              setUnread((current) => {
-                const updated = { ...current };
-                delete updated[conversationId];
-                return updated;
-              });
+              await load();
+              toast.success("Conversation hidden");
             } catch (e) {
               toast.error(getAuthErrorMessage(e));
             }
@@ -163,15 +184,82 @@ export default function Inbox() {
     );
   };
 
+  const confirmDelete = (conversationId: string, name: string) => {
+    if (isReadOnly) return;
+
+    Alert.alert(
+      "Delete conversation?",
+      `This conversation with ${name} will be removed from your Inbox. The other person will still have the conversation, and messages and COD records will not be deleted.`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteConversation(conversationId);
+              await load();
+              toast.success("Conversation deleted from your Inbox");
+            } catch (e) {
+              toast.error(getAuthErrorMessage(e));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const onUnhide = async (conversationId: string) => {
+    if (isReadOnly) return;
+
+    try {
+      await unhideConversation(conversationId);
+
+      setHiddenItems((current) =>
+        current.filter((item) => item.id !== conversationId),
+      );
+
+      await load();
+      toast.success("Conversation restored to Inbox");
+    } catch (e) {
+      toast.error(getAuthErrorMessage(e));
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <Text style={styles.heading}>Inbox</Text>
+
+      <View style={styles.filters}>
+        {INBOX_FILTERS.map((option) => {
+          const active = filter === option.value;
+
+          return (
+            <Pressable
+              key={option.value}
+              style={[styles.filterButton, active && styles.filterButtonActive]}
+              onPress={() => setFilter(option.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={[styles.filterText, active && styles.filterTextActive]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {loading ? (
         <InboxSkeleton />
       ) : (
         <FlatList
-          data={items}
+          data={filteredItems}
           keyExtractor={(c) => c.id}
           refreshing={refreshing}
           onRefresh={onRefresh}
@@ -180,6 +268,18 @@ export default function Inbox() {
           ListEmptyComponent={
             error ? (
               <ErrorState message={error} onRetry={onRetry} />
+            ) : filter === "hidden" ? (
+              <EmptyState
+                icon="eye-off-outline"
+                title="No hidden conversations"
+                message="Conversations you hide will appear here."
+              />
+            ) : filter !== "all" && items.length > 0 ? (
+              <EmptyState
+                icon="chatbubbles-outline"
+                title={`No ${filter} conversations`}
+                message="Try another Inbox filter."
+              />
             ) : (
               <EmptyState
                 icon="chatbubbles-outline"
@@ -194,34 +294,28 @@ export default function Inbox() {
             const other = me === item.buyer_id ? item.seller : item.buyer;
             const name = other?.full_name ?? "User";
             const count = unread[item.id] ?? 0;
-            return (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.row,
-                  pressed && { opacity: 0.7 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`Chat with ${name}${count > 0 ? `, ${count} unread` : ""}`}
-                onPress={() =>
-                  router.push({
-                    pathname: "/chat/[id]",
-                    params: { id: item.id },
-                  })
-                }
-                onLongPress={
-                  !isReadOnly ? () => confirmHide(item.id, name) : undefined
-                }
-                delayLongPress={500}
-              >
+
+            const content = (
+              <>
                 <Avatar uri={other?.avatar_url} name={name} size={AVATAR} />
 
                 <View style={styles.main}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {name}
-                  </Text>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {name}
+                    </Text>
+
+                    <View style={styles.roleBadge}>
+                      <Text style={styles.roleBadgeText}>
+                        {me === item.buyer_id ? "Buyer" : "Seller"}
+                      </Text>
+                    </View>
+                  </View>
+
                   <Text style={styles.listingTitle} numberOfLines={1}>
                     {item.listing?.title ?? "Listing unavailable"}
                   </Text>
+
                   <Text
                     style={[styles.preview, count > 0 && styles.previewUnread]}
                     numberOfLines={1}
@@ -234,6 +328,7 @@ export default function Inbox() {
                   <Text style={[styles.time, count > 0 && styles.timeUnread]}>
                     {shortTime(item.last_message_at)}
                   </Text>
+
                   {count > 0 && (
                     <View style={styles.badge}>
                       <Text style={styles.badgeText}>
@@ -242,6 +337,77 @@ export default function Inbox() {
                     </View>
                   )}
                 </View>
+              </>
+            );
+
+            const openChat = () =>
+              router.push({
+                pathname: "/chat/[id]",
+                params: { id: item.id },
+              });
+
+            if (filter === "hidden") {
+              return (
+                <View style={styles.hiddenRow}>
+                  <Pressable
+                    style={styles.hiddenContent}
+                    onPress={openChat}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open hidden chat with ${name}`}
+                  >
+                    {content}
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.unhideButton}
+                    onPress={() => onUnhide(item.id)}
+                    disabled={isReadOnly}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unhide conversation with ${name}`}
+                  >
+                    <Text style={styles.unhideText}>Unhide</Text>
+                  </Pressable>
+                </View>
+              );
+            }
+
+            return (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.row,
+                  pressed && { opacity: 0.7 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Chat with ${name}${count > 0 ? `, ${count} unread` : ""}`}
+                onPress={openChat}
+                onLongPress={
+                  !isReadOnly
+                    ? () => {
+                        Alert.alert(
+                          "Conversation options",
+                          `Manage conversation with ${name}`,
+                          [
+                            {
+                              text: "Cancel",
+                              style: "cancel",
+                            },
+                            {
+                              text: "Hide",
+                              onPress: () => confirmHide(item.id, name),
+                            },
+                            {
+                              text: "Delete",
+                              style: "destructive",
+                              onPress: () => confirmDelete(item.id, name),
+                            },
+                          ],
+                        );
+                      }
+                    : undefined
+                }
+                delayLongPress={500}
+              >
+                {content}
               </Pressable>
             );
           }}
@@ -313,5 +479,85 @@ const styles = StyleSheet.create({
     height: theme.border.width,
     marginLeft: theme.spacing.lg + AVATAR + theme.spacing.md,
     backgroundColor: theme.colors.border,
+  },
+  filters: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+  },
+
+  filterButton: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radius.full,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+
+  filterButtonActive: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+
+  filterText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+  },
+
+  filterTextActive: {
+    color: theme.colors.white,
+  },
+
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+  },
+
+  roleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.background,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+  },
+
+  roleBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 10,
+    color: theme.colors.textMuted,
+  },
+  hiddenRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: theme.colors.surface,
+    paddingRight: theme.spacing.lg,
+    borderBottomWidth: theme.border.width,
+    borderBottomColor: theme.colors.border,
+  },
+
+  hiddenContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+  },
+
+  unhideButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primary,
+  },
+
+  unhideText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.white,
   },
 });
