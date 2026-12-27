@@ -22,7 +22,7 @@ import Toast from "react-native-toast-message";
 SplashScreen.preventAutoHideAsync();
 
 function RootGuard() {
-  const { session, loading } = useAuth();
+  const { session, initializing } = useAuth();
   const { seen, ready } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
@@ -38,7 +38,10 @@ function RootGuard() {
     InstrumentSans_600SemiBold,
   });
 
-  const appReady = !loading && ready && fontsLoaded;
+  const appReady = !initializing && ready && fontsLoaded;
+
+  const inAuth = rootSegment === "(auth)";
+  const inOnboarding = rootSegment === "onboarding";
 
   useEffect(() => {
     if (!appReady) return;

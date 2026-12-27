@@ -1,79 +1,151 @@
 import { theme } from "@/constants/appTheme";
 import { Ionicons } from "@expo/vector-icons";
-import { ComponentProps, useState } from "react";
+import { Image } from "expo-image";
+import { useEffect, useRef, useState } from "react";
 import {
-    FlatList,
-    NativeScrollEvent,
-    NativeSyntheticEvent,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
-    useWindowDimensions,
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
 } from "react-native";
-
-type IconName = ComponentProps<typeof Ionicons>["name"];
 
 export type BannerSlide = {
   id: string;
   title: string;
   subtitle: string;
   cta: string;
-  icon: IconName;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
   onPress: () => void;
+};
+
+const bannerImages: Record<string, string> = {
+  sell: "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=700&q=85",
+  verify:
+    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=700&q=85",
+  chat: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=700&q=85",
+};
+
+const bannerColors: Record<string, string> = {
+  sell: "#EAF2FC",
+  verify: "#EDF3FA",
+  chat: "#EEF1F7",
 };
 
 export function PromoBanner({ slides }: { slides: BannerSlide[] }) {
   const { width } = useWindowDimensions();
   const bannerWidth = width - theme.spacing.lg * 2;
   const step = bannerWidth + theme.spacing.md;
-  const [index, setIndex] = useState(0);
-  const active = Math.min(index, slides.length - 1);
 
-  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
-    setIndex(Math.round(e.nativeEvent.contentOffset.x / step));
+  const listRef = useRef<FlatList<BannerSlide>>(null);
+  const indexRef = useRef(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    indexRef.current = 0;
+    setActiveIndex(0);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [slides.length]);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+
+    const timer = setInterval(() => {
+      const next = (indexRef.current + 1) % slides.length;
+
+      indexRef.current = next;
+      setActiveIndex(next);
+
+      listRef.current?.scrollToOffset({
+        offset: next * step,
+        animated: true,
+      });
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [slides.length, step]);
+
+  const handleScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = Math.round(event.nativeEvent.contentOffset.x / step);
+    const safeIndex = Math.max(0, Math.min(next, slides.length - 1));
+
+    indexRef.current = safeIndex;
+    setActiveIndex(safeIndex);
+  };
+
+  if (!slides.length) return null;
 
   return (
-    <View style={styles.wrap}>
+    <View style={styles.container}>
       <FlatList
+        ref={listRef}
         data={slides}
         horizontal
-        keyExtractor={(s) => s.id}
+        pagingEnabled={false}
+        keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
         snapToInterval={step}
+        snapToAlignment="start"
         decelerationRate="fast"
         contentContainerStyle={styles.list}
-        onMomentumScrollEnd={onEnd}
-        renderItem={({ item }) => (
-          <View style={[styles.banner, { width: bannerWidth }]}>
-            <View style={styles.text}>
-              <Text style={styles.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <Text style={styles.subtitle} numberOfLines={2}>
-                {item.subtitle}
-              </Text>
-              <Pressable
-                onPress={item.onPress}
-                accessibilityRole="button"
-                style={styles.cta}
-              >
-                <Text style={styles.ctaText}>{item.cta}</Text>
-              </Pressable>
+        onMomentumScrollEnd={handleScrollEnd}
+        renderItem={({ item }) => {
+          const image = bannerImages[item.id] ?? bannerImages.sell;
+
+          return (
+            <View
+              style={[
+                styles.banner,
+                {
+                  width: bannerWidth,
+                  backgroundColor: bannerColors[item.id] ?? "#EAF2FC",
+                },
+              ]}
+            >
+              <View style={styles.content}>
+                <Text style={styles.eyebrow}>UNIHUB PICKS</Text>
+
+                <Text style={styles.title} numberOfLines={2}>
+                  {item.title}
+                </Text>
+
+                <Text style={styles.subtitle} numberOfLines={2}>
+                  {item.subtitle}
+                </Text>
+
+                <Pressable
+                  onPress={item.onPress}
+                  style={styles.button}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.buttonText}>{item.cta}</Text>
+                  <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
+                </Pressable>
+              </View>
+
+              <View style={styles.imageContainer}>
+                <Image
+                  source={{ uri: image }}
+                  style={styles.image}
+                  contentFit="cover"
+                  transition={250}
+                  cachePolicy="memory-disk"
+                />
+              </View>
             </View>
-            <View style={styles.art}>
-              <Ionicons name={item.icon} size={44} color={theme.colors.white} />
-            </View>
-          </View>
-        )}
+          );
+        }}
       />
 
       {slides.length > 1 && (
-        <View style={styles.dots}>
-          {slides.map((s, i) => (
+        <View style={styles.pagination}>
+          {slides.map((slide, index) => (
             <View
-              key={s.id}
-              style={[styles.dot, i === active && styles.dotActive]}
+              key={slide.id}
+              style={[styles.dot, activeIndex === index && styles.activeDot]}
             />
           ))}
         </View>
@@ -83,65 +155,88 @@ export function PromoBanner({ slides }: { slides: BannerSlide[] }) {
 }
 
 const styles = StyleSheet.create({
-  // Meluas ke tepi skrin; senarai sendiri memberi padding 16
-  wrap: { marginHorizontal: -theme.spacing.sm, gap: theme.spacing.md },
-  list: { paddingHorizontal: theme.spacing.lg, gap: theme.spacing.md },
+  container: {
+    marginHorizontal: -theme.spacing.sm,
+    gap: 10,
+  },
+  list: {
+    paddingHorizontal: theme.spacing.lg,
+    gap: theme.spacing.md,
+  },
   banner: {
-    height: 172,
+    minHeight: 145,
+    height: 145,
+    borderRadius: 19,
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing.md,
-    padding: theme.spacing.lg,
-    borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.primary,
+    padding: 14,
+    overflow: "hidden",
   },
-  text: { flex: 1, gap: theme.spacing.xs },
+  content: {
+    flex: 1,
+    paddingRight: 8,
+    gap: 5,
+    zIndex: 1,
+  },
+  eyebrow: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 9,
+    letterSpacing: 1,
+    color: theme.colors.primary,
+  },
   title: {
-    fontFamily: theme.fonts.heading,
-    fontSize: theme.font.lg,
-    lineHeight: 24,
-    color: theme.colors.white,
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 22,
+    color: "#202B3A",
   },
   subtitle: {
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.sm,
-    lineHeight: 20,
-    color: theme.colors.white,
-    opacity: 0.9,
+    fontSize: 11,
+    lineHeight: 15,
+    color: "#647184",
   },
-  cta: {
-    alignSelf: "flex-start",
-    marginTop: theme.spacing.sm,
-    height: 36,
-    paddingHorizontal: theme.spacing.lg,
-    justifyContent: "center",
-    borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.white,
-  },
-  ctaText: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
-    color: theme.colors.primary,
-  },
-  art: {
-    width: 88,
-    height: 88,
-    borderRadius: theme.radius.full,
+  button: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.primaryDark,
+    alignSelf: "flex-start",
+    gap: 6,
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    marginTop: 3,
   },
-  dots: {
+  buttonText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 10,
+    color: "#FFFFFF",
+  },
+  imageContainer: {
+    width: "39%",
+    height: 115,
+    borderRadius: 15,
+    overflow: "hidden",
+    backgroundColor: "#DCE5F0",
+  },
+  image: {
+    width: "100%",
+    height: "100%",
+  },
+  pagination: {
     flexDirection: "row",
     justifyContent: "center",
-    gap: theme.spacing.xs,
+    alignItems: "center",
+    gap: 5,
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.disabled,
-    opacity: 0.5,
+    width: 6,
+    height: 6,
+    borderRadius: 99,
+    backgroundColor: "#C9D0DA",
   },
-  dotActive: { width: 24, backgroundColor: theme.colors.primary, opacity: 1 },
+  activeDot: {
+    width: 18,
+    backgroundColor: theme.colors.primary,
+  },
 });

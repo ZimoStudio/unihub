@@ -21,6 +21,7 @@ import {
   fetchLocationSuggestions,
   SortKey,
 } from "@/lib/listings";
+import { saveSearchHistory } from "@/lib/search-history";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
@@ -137,6 +138,13 @@ export default function Browse() {
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
   const loadingMoreRef = useRef(false);
+  const submitSearch = () => {
+    const keyword = search.trim();
+    if (!keyword) return;
+
+    setSearch(keyword);
+    void saveSearchHistory(keyword);
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 400);
@@ -306,6 +314,7 @@ export default function Browse() {
       <SearchBar
         value={search}
         onChangeText={setSearch}
+        onSubmit={submitSearch}
         placeholder={`Search in ${title.toLowerCase()}`}
       />
 

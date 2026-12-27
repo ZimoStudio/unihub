@@ -5,17 +5,17 @@ import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-    requestStudentOtp,
-    StudentApiError,
-    verifyStudentOtp,
+  requestStudentOtp,
+  StudentApiError,
+  verifyStudentOtp,
 } from "@/lib/student";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import {
-    forgotEmailSchema,
-    ForgotEmailValues,
-    studentCodeSchema,
-    StudentCodeValues,
+  forgotEmailSchema,
+  ForgotEmailValues,
+  studentCodeSchema,
+  StudentCodeValues,
 } from "@/lib/validation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
@@ -23,12 +23,12 @@ import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    ActivityIndicator,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 const messageOf = (e: unknown) =>
@@ -90,7 +90,11 @@ export default function StudentVerificationSettings() {
         setVerified(Boolean(data.is_student_verified));
         setCurrentEmail(data.student_email ?? null);
       } catch (e) {
-        if (mounted) toast.error(messageOf(e));
+        console.error("[StudentVerification] loadProfile failed:", e);
+
+        if (mounted) {
+          toast.error(messageOf(e));
+        }
       } finally {
         if (mounted) setLoading(false);
       }

@@ -5,14 +5,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -272,25 +272,34 @@ export default function SellerBadgesScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={undefined}
       >
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
-          <Text style={styles.backText}>Back to Admin Reports</Text>
-        </TouchableOpacity>
+        {/* Top navigation */}
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="arrow-back" size={19} color={theme.colors.text} />
+          </TouchableOpacity>
 
-        <View style={styles.header}>
-          <View style={styles.headerIcon}>
-            <Ionicons name="ribbon" size={25} color={theme.colors.white} />
+          <Text style={styles.topBarLabel}>ADMIN PANEL</Text>
+
+          <View style={styles.adminIndicator}>
+            <Ionicons
+              name="shield-checkmark"
+              size={14}
+              color={theme.colors.success}
+            />
+            <Text style={styles.adminIndicatorText}>Admin</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>UNIHUB ADMIN</Text>
-            <Text style={styles.title}>Seller Badge Management</Text>
-            <Text style={styles.subtitle}>
-              Review and manage seller badge applications.
-            </Text>
-          </View>
+        </View>
+
+        {/* Page heading */}
+        <View style={styles.pageHeading}>
+          <Text style={styles.pageTitle}>Seller Badges</Text>
+          <Text style={styles.pageSubtitle}>
+            Review and manage seller badge applications.
+          </Text>
         </View>
 
         <View style={styles.summaryCard}>
@@ -530,16 +539,59 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  backButton: {
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.lg,
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.xl,
   },
-  backText: {
-    color: theme.colors.text,
+  topBarLabel: {
+    flex: 1,
+    fontSize: theme.font.xs,
     fontFamily: theme.fonts.bodyBold,
+    letterSpacing: 1.2,
+    color: theme.colors.textMuted,
+  },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  adminIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: theme.colors.successSoft,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+  },
+  adminIndicatorText: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.success,
+  },
+  pageHeading: {
+    marginBottom: theme.spacing.lg,
+    gap: 5,
+  },
+  pageTitle: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontFamily: theme.fonts.display,
+    color: theme.colors.text,
+    letterSpacing: -0.8,
+  },
+  pageSubtitle: {
     fontSize: theme.font.sm,
+    lineHeight: 21,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
   },
   header: {
     flexDirection: "row",

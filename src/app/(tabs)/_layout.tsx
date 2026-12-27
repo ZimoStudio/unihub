@@ -21,12 +21,11 @@ const tabIcon = (active: IconName, inactive: IconName) => {
     <Ionicons
       name={focused ? active : inactive}
       color={String(color)}
-      size={size}
+      size={focused ? size + 1 : size}
     />
   );
 
   Icon.displayName = `TabIcon-${active}`;
-
   return Icon;
 };
 
@@ -40,25 +39,36 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.disabled,
+        tabBarInactiveTintColor: "#929BA8",
         tabBarLabelStyle: {
           fontFamily: theme.fonts.bodyBold,
-          fontSize: theme.font.xs,
+          fontSize: 10,
+          marginTop: 2,
+        },
+        tabBarIconStyle: {
+          marginTop: 2,
         },
         tabBarStyle: {
-          height: 64,
-          paddingTop: 6,
-          paddingBottom: 8,
-          backgroundColor: theme.colors.surface,
-          borderTopWidth: theme.border.width,
-          borderTopColor: theme.colors.border,
-          elevation: 0,
+          height: 68,
+          paddingTop: 5,
+          paddingBottom: 7,
+          backgroundColor: "#FFFFFF",
+          borderTopWidth: 1,
+          borderTopColor: "#EEF0F4",
+          elevation: 8,
+          shadowColor: "#26364A",
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.05,
+          shadowRadius: 8,
         },
       }}
     >
       <Tabs.Screen
         name="index"
-        options={{ title: "Home", tabBarIcon: tabIcon("home", "home-outline") }}
+        options={{
+          title: "Home",
+          tabBarIcon: tabIcon("home", "home-outline"),
+        }}
       />
       <Tabs.Screen
         name="categories"
@@ -84,7 +94,7 @@ export default function TabsLayout() {
             backgroundColor: theme.colors.primary,
             color: theme.colors.white,
             fontFamily: theme.fonts.bodyBold,
-            fontSize: 11,
+            fontSize: 10,
           },
         }}
       />

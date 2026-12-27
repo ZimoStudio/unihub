@@ -183,19 +183,126 @@ export default function MyListings() {
             label="Go back"
             onPress={() => router.back()}
           />
-          <Text style={styles.title}>Seller center</Text>
+          <View style={styles.headerInfo}>
+            <Text style={styles.title}>Seller Center</Text>
+            <Text style={styles.headerSubtitle}>Manage your shop</Text>
+          </View>
         </View>
-        {!isReadOnly && (
-          <Button
-            title="Post a new item"
+
+        <View style={styles.quickActions}>
+          <Pressable
+            style={styles.quickAction}
             onPress={() => router.push("/sell")}
-          />
-        )}
-        <Button
-          title="View My Sales"
-          variant="outline"
-          onPress={() => router.push("/my-sales")}
-        />
+            disabled={isReadOnly}
+          >
+            <View style={styles.quickActionIcon}>
+              <Ionicons
+                name="add-circle-outline"
+                size={23}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View style={styles.quickActionText}>
+              <Text style={styles.quickActionTitle}>Add Product</Text>
+              <Text style={styles.quickActionSubtitle}>Post a new item</Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={17}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
+
+          <Pressable
+            style={styles.quickAction}
+            onPress={() => router.push("/my-sales")}
+          >
+            <View style={styles.quickActionIcon}>
+              <Ionicons
+                name="receipt-outline"
+                size={23}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View style={styles.quickActionText}>
+              <Text style={styles.quickActionTitle}>My Sales</Text>
+              <Text style={styles.quickActionSubtitle}>View your sales</Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={17}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.managementSection}>
+          <Text style={styles.sectionHeading}>Shop Management</Text>
+
+          <Pressable
+            style={styles.managementRow}
+            onPress={() => router.push("/edit-shop")}
+            disabled={isReadOnly}
+          >
+            <View style={styles.managementIcon}>
+              <Ionicons
+                name="storefront-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View style={styles.managementInfo}>
+              <Text style={styles.managementTitle}>Shop Information</Text>
+              <Text style={styles.managementSubtitle}>
+                Description, link and shop profile
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
+
+          <Pressable
+            style={styles.managementRow}
+            onPress={() => {
+              if (!userId) return;
+              router.push({
+                pathname: "/seller-profile/[id]",
+                params: { id: userId },
+              });
+            }}
+          >
+            <View style={styles.managementIcon}>
+              <Ionicons
+                name="eye-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View style={styles.managementInfo}>
+              <Text style={styles.managementTitle}>Preview My Shop</Text>
+              <Text style={styles.managementSubtitle}>
+                View your public shop profile
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.listingsHeader}>
+          <View>
+            <Text style={styles.sectionHeading}>My Listings</Text>
+            <Text style={styles.listingsSubtitle}>Manage your products</Text>
+          </View>
+          <Text style={styles.listingsCount}>{counts.all} items</Text>
+        </View>
+
         <ChipSelect
           label="Filter listings"
           options={[
@@ -348,16 +455,127 @@ export default function MyListings() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
+
   top: {
-    gap: theme.spacing.md,
-    padding: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.md,
     paddingBottom: theme.spacing.sm,
+    gap: theme.spacing.md,
+    backgroundColor: theme.colors.background,
   },
-  header: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+  },
+  headerInfo: {
+    flex: 1,
+    gap: 2,
+  },
   title: {
     fontFamily: theme.fonts.display,
     fontSize: theme.font.xxl,
     color: theme.colors.text,
+  },
+  headerSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  quickActions: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+  },
+  quickAction: {
+    flex: 1,
+    minHeight: 76,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  quickActionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: theme.radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.background,
+  },
+  quickActionText: {
+    flex: 1,
+    gap: 3,
+  },
+  quickActionTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.text,
+  },
+  quickActionSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: 10,
+    color: theme.colors.textMuted,
+  },
+  managementSection: {
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  sectionHeading: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  managementRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+  },
+  managementIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.background,
+  },
+  managementInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  managementTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  managementSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  listingsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  listingsSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+    marginTop: 3,
+  },
+  listingsCount: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
   },
   list: {
     gap: theme.spacing.md,

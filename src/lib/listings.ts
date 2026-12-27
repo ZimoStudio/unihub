@@ -293,6 +293,77 @@ async function attachProductRatings(listings: Listing[]): Promise<Listing[]> {
   });
 }
 
+export async function fetchFreshListings(): Promise<Listing[]> {
+  const { data, error } = await supabase
+    .from("listings")
+    .select(CARD_SELECT)
+    .eq("status", "active")
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (error) throw error;
+
+  return attachProductRatings((data ?? []) as unknown as Listing[]);
+}
+
+export async function fetchPopularListings(): Promise<Listing[]> {
+  // Ambil transaksi yang telah selesai.
+  const { data: transactions, error: transactionError } = await supabase
+    .from("transactions")
+    .select("listing_id, quantity")
+    .eq("status", "completed");
+
+  if (transactionError) throw transactionError;
+
+  // Jumlahkan unit terjual mengikut listing.
+  const salesMap = new Map<string, number>();
+
+  for (const transaction of transactions ?? []) {
+    const listingId = transaction.listing_id;
+    const quantity = Number(transaction.quantity ?? 0);
+
+    if (!listingId || quantity <= 0) continue;
+
+    salesMap.set(listingId, (salesMap.get(listingId) ?? 0) + quantity);
+  }
+
+  const listingIds = [...salesMap.keys()];
+
+  if (listingIds.length === 0) return [];
+
+  // Hanya paparkan listing yang masih aktif.
+  const { data, error } = await supabase
+    .from("listings")
+    .select(CARD_SELECT)
+    .eq("status", "active")
+    .in("id", listingIds);
+
+  if (error) throw error;
+
+  const listings = await attachProductRatings(
+    (data ?? []) as unknown as Listing[],
+  );
+
+  // Susunan: unit terjual, review, kemudian tarikh terbaru.
+  return listings
+    .sort((a, b) => {
+      const salesDifference =
+        (salesMap.get(b.id) ?? 0) - (salesMap.get(a.id) ?? 0);
+
+      if (salesDifference !== 0) return salesDifference;
+
+      const reviewDifference =
+        (b.product_review_count ?? 0) - (a.product_review_count ?? 0);
+
+      if (reviewDifference !== 0) return reviewDifference;
+
+      return (
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+    })
+    .slice(0, 10);
+}
+
 // Buang aksara khas supaya tak ganggu corak carian
 const cleanTerm = (s: string) => s.trim().replace(/[%_,()]/g, " ");
 

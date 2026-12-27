@@ -24,7 +24,6 @@ export default function Categories() {
   const [counts, setCounts] = useState<Record<number, number> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -79,25 +78,14 @@ export default function Categories() {
     });
   };
 
-  const submitSearch = () => {
-    const q = search.trim();
-
-    if (q) {
-      router.push({
-        pathname: "/browse" as never,
-        params: { q },
-      });
-    }
-  };
-
   const header = (
     <View style={styles.header}>
       <Text style={styles.title}>Categories</Text>
       <SearchBar
-        value={search}
-        onChangeText={setSearch}
-        onSubmit={submitSearch}
-        placeholder="Search all listings"
+        value=""
+        onChangeText={() => {}}
+        placeholder="Search textbooks, gadgets..."
+        onPress={() => router.push("/search")}
       />
     </View>
   );

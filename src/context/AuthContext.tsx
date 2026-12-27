@@ -16,6 +16,7 @@ type AccountStatus = "active" | "read_only" | "blocked" | "unknown";
 type AuthContextType = {
   session: Session | null;
   loading: boolean;
+  initializing: boolean;
   isPasswordRecovery: boolean;
   isAdmin: boolean;
   accountStatus: AccountStatus;
@@ -25,6 +26,7 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType>({
   session: null,
   loading: true,
+  initializing: true,
   isPasswordRecovery: false,
   isAdmin: false,
   accountStatus: "unknown",
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [accountStatus, setAccountStatus] = useState<AccountStatus>("unknown");
   const [checkVersion, setCheckVersion] = useState(0);
+  const [initializing, setInitializing] = useState(true);
 
   const requestVersion = useRef(0);
   const blockedAlertShown = useRef(false);
@@ -47,16 +50,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return;
 
-      if (error) {
-        console.error("Failed to restore session:", error);
-      }
+        if (error) {
+          console.error("Failed to restore session:", error);
+        }
 
-      setRawSession(data.session);
-      if (!data.session) setLoading(false);
-    });
+        setRawSession(data.session);
+      })
+      .finally(() => {
+        if (mounted) {
+          setInitializing(false);
+        }
+      });
 
     const { data: sub } = supabase.auth.onAuthStateChange(
       (event, newSession) => {
@@ -182,12 +191,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       session,
       loading,
+      initializing,
       isPasswordRecovery,
       isAdmin,
       accountStatus,
       isReadOnly,
     }),
-    [session, loading, isPasswordRecovery, isAdmin, accountStatus, isReadOnly],
+    [
+      session,
+      loading,
+      initializing,
+      isPasswordRecovery,
+      isAdmin,
+      accountStatus,
+      isReadOnly,
+    ],
   );
 
   // Register push token after account status has been checked.

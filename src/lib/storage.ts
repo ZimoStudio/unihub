@@ -157,3 +157,35 @@ export async function deleteChatImage(path: string) {
 
   if (error) throw error;
 }
+
+export async function uploadShopImage(
+  uri: string,
+  userId: string,
+  type: "avatar" | "cover",
+): Promise<string> {
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: type === "cover" ? 1600 : 600 } }],
+    {
+      compress: 0.8,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    },
+  );
+
+  if (!result.base64) {
+    throw new Error("Failed to process shop image");
+  }
+
+  const path = `${userId}/${type}-${Date.now()}.jpg`;
+  const storage = supabase.storage.from("shop-assets");
+
+  const { error } = await storage.upload(path, decode(result.base64), {
+    contentType: "image/jpeg",
+    upsert: false,
+  });
+
+  if (error) throw error;
+
+  return storage.getPublicUrl(path).data.publicUrl;
+}

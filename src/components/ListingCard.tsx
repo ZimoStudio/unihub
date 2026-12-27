@@ -15,38 +15,6 @@ const CONDITION = {
   used: "Used",
 } as const;
 
-function getSellerBadgeColors(name: string) {
-  switch (name) {
-    case "Trusted Seller":
-      return {
-        background: "#F8E8DC",
-        border: "#B87333",
-        text: "#8C4B24",
-      };
-
-    case "Top Seller":
-      return {
-        background: "#E9EDF2",
-        border: "#8A929D",
-        text: "#56616F",
-      };
-
-    case "Elite Seller":
-      return {
-        background: "#FFF2CC",
-        border: "#C18A16",
-        text: "#805B08",
-      };
-
-    default:
-      return {
-        background: theme.colors.background,
-        border: theme.colors.accent,
-        text: theme.colors.text,
-      };
-  }
-}
-
 function ListingCardComponent({
   item,
   sellerBadges = [],
@@ -61,27 +29,30 @@ function ListingCardComponent({
   onPress?: () => void;
 }) {
   const cover = item.thumbnail_images?.[0] || item.images?.[0];
+
   const availableStock = Math.max(
     0,
     item.stock_quantity - item.reserved_quantity,
   );
 
   const listingLabel =
-    item.listing_type === "stock"
-      ? `Stock · ${availableStock} available`
-      : "Used · One-off";
-  const meta = [CONDITION[item.condition], item.location]
-    .filter(Boolean)
-    .join(" · ");
+    item.listing_type === "stock" ? `${availableStock} available` : "One-off";
+
+  const condition = CONDITION[item.condition];
+
+  const location = item.location;
+
+  const hasSellerBadge = sellerBadges.length > 0;
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${item.title}, RM ${Number(item.price).toFixed(0)}`}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <View>
+      {/* Product image */}
+      <View style={styles.imageWrap}>
         {cover ? (
           <Image
             source={{ uri: cover }}
@@ -106,64 +77,67 @@ function ListingCardComponent({
           <FavoriteButton
             listingId={item.id}
             sellerId={item.seller_id}
-            size={34}
+            size={32}
           />
         </View>
+
+        {/* Seller badge: icon only */}
+        {hasSellerBadge && (
+          <View style={styles.badgePin}>
+            <Ionicons name="ribbon" size={13} color="#805B08" />
+          </View>
+        )}
       </View>
 
+      {/* Product information */}
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
         </Text>
-        <PriceDisplay value={item.price} />
-        <View style={styles.productRating}>
-          <Ionicons name="star" size={13} color="#F5A623" />
 
-          <Text style={styles.productRatingText}>
+        <View style={styles.priceRow}>
+          <PriceDisplay value={item.price} />
+        </View>
+
+        <View style={styles.ratingRow}>
+          <Ionicons name="star" size={11} color="#F5A623" />
+          <Text style={styles.ratingText}>
             {item.product_review_count
               ? `${Number(item.product_rating_average).toFixed(1)} (${item.product_review_count})`
               : "No reviews"}
           </Text>
         </View>
-        <Text style={styles.listingType}>{listingLabel}</Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {meta}
-        </Text>
-        <View style={styles.sellerRow}>
-          <Text style={styles.seller} numberOfLines={1}>
-            {item.seller?.full_name ?? "User"}
-          </Text>
-          {item.seller?.is_student_verified && <StudentBadge />}
+
+        <View style={styles.infoRow}>
+          {condition && (
+            <Text style={styles.condition} numberOfLines={1}>
+              {condition}
+            </Text>
+          )}
+
+          <View style={styles.stock}>
+            <Text style={styles.stockText} numberOfLines={1}>
+              {listingLabel}
+            </Text>
+          </View>
         </View>
 
-        {sellerBadges.length > 0 && (
-          <View style={styles.sellerBadges}>
-            {sellerBadges.map((badge) => {
-              const colors = getSellerBadgeColors(badge.name);
-
-              return (
-                <View
-                  key={badge.id}
-                  style={[
-                    styles.sellerBadge,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Ionicons name="ribbon" size={12} color={colors.text} />
-                  <Text
-                    style={[styles.sellerBadgeText, { color: colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {badge.name}
-                  </Text>
-                </View>
-              );
-            })}
+        <View style={styles.bottomRow}>
+          <View style={styles.locationRow}>
+            <Ionicons
+              name="location-outline"
+              size={11}
+              color={theme.colors.textMuted}
+            />
+            <Text style={styles.location} numberOfLines={1}>
+              {location || "Location unavailable"}
+            </Text>
           </View>
-        )}
+
+          {item.seller?.is_student_verified && (
+            <StudentBadge variant="compact" />
+          )}
+        </View>
       </View>
     </Pressable>
   );
@@ -172,14 +146,15 @@ function ListingCardComponent({
 export function ListingCardSkeleton() {
   return (
     <View style={styles.card}>
-      <View style={styles.image}>
-        <Skeleton width="100%" height="100%" radius={theme.radius.md} />
+      <View style={styles.imageWrap}>
+        <Skeleton width="100%" height="100%" radius={0} />
       </View>
+
       <View style={styles.body}>
-        <Skeleton height={14} />
-        <Skeleton height={14} width="60%" />
-        <Skeleton height={18} width="40%" />
-        <Skeleton height={12} width="75%" />
+        <Skeleton height={13} />
+        <Skeleton height={13} width="65%" />
+        <Skeleton height={17} width="45%" />
+        <Skeleton height={11} width="70%" />
       </View>
     </View>
   );
@@ -188,78 +163,127 @@ export function ListingCardSkeleton() {
 export const ListingCard = memo(ListingCardComponent);
 
 const styles = StyleSheet.create({
-  card: { flex: 1 },
-  image: {
+  card: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#EEF0F4",
+    overflow: "hidden",
+  },
+
+  pressed: {
+    opacity: 0.88,
+  },
+
+  imageWrap: {
     width: "100%",
-    aspectRatio: 1,
-    borderRadius: theme.radius.md,
+    aspectRatio: 1.08,
     backgroundColor: theme.colors.placeholder,
     overflow: "hidden",
   },
-  noImage: { alignItems: "center", justifyContent: "center" },
-  body: { paddingTop: theme.spacing.sm, gap: theme.spacing.xs },
-  title: {
-    minHeight: 36,
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
-    lineHeight: 18,
-    color: theme.colors.text,
-  },
-  meta: {
-    fontFamily: theme.fonts.body,
-    fontSize: theme.font.xs,
-    color: theme.colors.textMuted,
-  },
-  sellerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  seller: {
-    flexShrink: 1,
-    fontFamily: theme.fonts.body,
-    fontSize: theme.font.xs,
-    color: theme.colors.textMuted,
-  },
-  heart: {
-    position: "absolute",
-    top: theme.spacing.sm,
-    right: theme.spacing.sm,
-  },
-  listingType: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.xs,
-    color: theme.colors.primary,
-  },
-  productRating: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+
+  image: {
+    width: "100%",
+    height: "100%",
   },
 
-  productRatingText: {
+  noImage: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  heart: {
+    position: "absolute",
+    top: 7,
+    right: 7,
+  },
+
+  badgePin: {
+    position: "absolute",
+    left: 7,
+    bottom: 7,
+    width: 25,
+    height: 25,
+    borderRadius: 8,
+    backgroundColor: "#FFF2CC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  body: {
+    paddingHorizontal: 9,
+    paddingTop: 8,
+    paddingBottom: 9,
+    gap: 5,
+  },
+
+  title: {
+    minHeight: 34,
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.xs,
-    color: theme.colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.text,
   },
-  sellerBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 4,
-    marginTop: 2,
+
+  priceRow: {
+    minHeight: 20,
+    justifyContent: "center",
   },
-  sellerBadge: {
+
+  ratingRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: theme.colors.accent,
-    backgroundColor: theme.colors.background,
-    maxWidth: "100%",
   },
-  sellerBadgeText: {
+
+  ratingText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 10,
+    color: theme.colors.textMuted,
+  },
+
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+
+  condition: {
+    fontFamily: theme.fonts.body,
+    fontSize: 10,
+    color: theme.colors.textMuted,
+  },
+
+  stock: {
     flexShrink: 1,
+  },
+
+  stockText: {
     fontFamily: theme.fonts.bodyBold,
+    fontSize: 10,
+    color: theme.colors.primary,
+  },
+
+  bottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
+    marginTop: 2,
+  },
+
+  locationRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+
+  location: {
+    flex: 1,
+    fontFamily: theme.fonts.body,
     fontSize: 9,
-    color: theme.colors.text,
+    color: theme.colors.textMuted,
   },
 });

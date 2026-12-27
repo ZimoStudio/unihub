@@ -1,9 +1,7 @@
 import { BrandMark } from "@/components/BrandMark";
 import { CartButton } from "@/components/CartButton";
-import { CategoryItem } from "@/components/CategoryItem";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { FeatureStrip } from "@/components/FeatureStrip";
 import { ListingCard, ListingCardSkeleton } from "@/components/ListingCard";
 import { BannerSlide, PromoBanner } from "@/components/PromoBanner";
 import { SearchBar } from "@/components/SearchBar";
@@ -12,24 +10,16 @@ import { features } from "@/constants/features";
 import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
-  Category,
-  fetchCategories,
-  fetchListings,
+  fetchFreshListings,
   fetchMyProfile,
+  fetchPopularListings,
 } from "@/lib/listings";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { FlatList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type SellerBadge = {
@@ -48,45 +38,39 @@ const SKELETON_ROWS: Row[] = Array.from({ length: 6 }, (_, i) => ({
 export default function Home() {
   const router = useRouter();
   const { isReadOnly } = useAuth();
-  const [items, setItems] = useState<Listing[]>([]);
+  const [freshItems, setFreshItems] = useState<Listing[]>([]);
+  const [popularItems, setPopularItems] = useState<Listing[]>([]);
   const [sellerBadges, setSellerBadges] = useState<
     Record<string, SellerBadge[]>
   >({});
-  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [verified, setVerified] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(search), 400);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  useEffect(() => {
-    fetchCategories()
-      .then(setCategories)
-      .catch((e) => toast.error(getAuthErrorMessage(e)));
     fetchMyProfile()
       .then((p) => setVerified(p.is_student_verified))
       .catch(() => {});
   }, []);
 
   // Pulang mesej ralat, atau null jika berjaya
+
   const load = useCallback(async (): Promise<string | null> => {
     try {
-      const listings = await fetchListings({
-        search: debounced,
-        categoryId,
-      });
+      const [freshListings, popularListings] = await Promise.all([
+        fetchFreshListings(),
+        fetchPopularListings(),
+      ]);
 
-      setItems(listings);
+      setFreshItems(freshListings);
+      setPopularItems(popularListings);
       setError(null);
 
-      const sellerIds = [...new Set(listings.map((item) => item.seller_id))];
+      // Gabungkan kedua-dua seksyen untuk mendapatkan seller badges.
+      const allListings = [...freshListings, ...popularListings];
+
+      const sellerIds = [...new Set(allListings.map((item) => item.seller_id))];
 
       if (sellerIds.length === 0) {
         setSellerBadges({});
@@ -138,7 +122,7 @@ export default function Home() {
       setError(message);
       return message;
     }
-  }, [debounced, categoryId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -157,26 +141,6 @@ export default function Home() {
     setLoading(true);
     load().finally(() => setLoading(false));
   };
-
-  const clearFilters = () => {
-    setSearch("");
-    setDebounced("");
-    setCategoryId(null);
-  };
-
-  const filtered = !!debounced || !!categoryId;
-  const tabs = [
-    {
-      id: null as number | null,
-      name: "All",
-      icon: "apps-outline" as string | null,
-    },
-    ...categories.map((c) => ({
-      id: c.id as number | null,
-      name: c.name,
-      icon: c.icon,
-    })),
-  ];
 
   const slides: BannerSlide[] = [
     ...(!isReadOnly
@@ -215,55 +179,44 @@ export default function Home() {
 
   const header = (
     <View style={styles.header}>
+      {/* Header */}
       <View style={styles.topRow}>
-        <BrandMark size={48} />
-        <View style={styles.searchWrap}>
-          <SearchBar
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search textbooks, gadgets..."
-          />
+        <View style={styles.brandRow}>
+          <BrandMark size={42} />
+          <View style={styles.brandText}>
+            <Text style={styles.brandTitle}>UniHub</Text>
+            <Text style={styles.brandSubtitle}>Campus marketplace</Text>
+          </View>
         </View>
+
         <CartButton />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.categoriesScroll}
-        contentContainerStyle={styles.categories}
-      >
-        {tabs.map((t) => (
-          <CategoryItem
-            key={String(t.id)}
-            label={t.name}
-            icon={t.icon}
-            active={categoryId === t.id}
-            onPress={() => setCategoryId(t.id)}
-          />
-        ))}
-      </ScrollView>
+      {/* Search */}
+      <View style={styles.searchWrap}>
+        <SearchBar
+          value=""
+          onChangeText={() => {}}
+          placeholder="Search textbooks, gadgets..."
+          onPress={() => router.push("/search")}
+        />
+      </View>
 
-      {!filtered && <PromoBanner slides={slides} />}
-      {!filtered && <FeatureStrip />}
+      {/* Promo banner - kekal walaupun kategori dipilih */}
+      <PromoBanner slides={slides} />
 
+      {/* Listings heading */}
       <View style={styles.sectionRow}>
-        <Text style={styles.section}>
-          {filtered ? "Results" : "Fresh listings"}
-        </Text>
+        <View>
+          <Text style={styles.sectionEyebrow}>JUST FOR YOU</Text>
+          <Text style={styles.section}>Fresh listings</Text>
+        </View>
+
         <View style={styles.sectionRight}>
           {!loading && (
             <Text style={styles.count}>
-              {items.length} {items.length === 1 ? "item" : "items"}
+              {freshItems.length} {freshItems.length === 1 ? "item" : "items"}
             </Text>
-          )}
-          {!filtered && (
-            <Pressable
-              onPress={() => router.push("/browse" as never)}
-              hitSlop={8}
-            >
-              <Text style={styles.viewAll}>View all</Text>
-            </Pressable>
           )}
         </View>
       </View>
@@ -273,7 +226,7 @@ export default function Home() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <FlatList
-        data={loading ? SKELETON_ROWS : items}
+        data={loading ? SKELETON_ROWS : freshItems}
         keyExtractor={(i) => i.id}
         numColumns={2}
         contentContainerStyle={styles.list}
@@ -303,14 +256,6 @@ export default function Home() {
         ListEmptyComponent={
           error ? (
             <ErrorState message={error} onRetry={onRetry} />
-          ) : filtered ? (
-            <EmptyState
-              icon="search-outline"
-              title="No results"
-              message="Try a different keyword or category."
-              actionLabel="Clear filters"
-              onAction={clearFilters}
-            />
           ) : (
             <EmptyState
               icon="pricetags-outline"
@@ -325,57 +270,149 @@ export default function Home() {
             />
           )
         }
+        ListFooterComponent={
+          <View style={styles.popularSection}>
+            <Text style={styles.sectionTitle}>Popular Items</Text>
+
+            {popularItems.length > 0 ? (
+              <FlatList
+                data={popularItems}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <View style={styles.popularCard}>
+                    <ListingCard
+                      item={item}
+                      sellerBadges={sellerBadges[item.seller_id] ?? []}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/listing/[id]",
+                          params: { id: item.id },
+                        })
+                      }
+                    />
+                  </View>
+                )}
+              />
+            ) : (
+              <Text style={styles.emptyPopularText}>
+                Belum ada item popular.
+              </Text>
+            )}
+          </View>
+        }
       />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.background },
+  safe: {
+    flex: 1,
+    backgroundColor: "#F8F9FC",
+  },
   list: {
     flexGrow: 1,
-    paddingHorizontal: theme.spacing.sm,
-    paddingBottom: theme.spacing.xxl,
+    paddingHorizontal: 8,
+    paddingBottom: 28,
   },
-  // Sel 50% tetap: kad ganjil terakhir tak melebar penuh
   cell: {
     width: "50%",
-    paddingHorizontal: theme.spacing.sm,
-    paddingBottom: theme.spacing.lg,
+    paddingHorizontal: 6,
+    paddingBottom: 12,
   },
   header: {
-    gap: theme.spacing.lg,
-    paddingHorizontal: theme.spacing.sm,
-    paddingTop: theme.spacing.md,
-    paddingBottom: theme.spacing.lg,
+    gap: 17,
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 15,
   },
-  topRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
-  searchWrap: { flex: 1 },
-  categoriesScroll: { marginHorizontal: -theme.spacing.sm },
-  categories: { paddingHorizontal: theme.spacing.lg, gap: theme.spacing.sm },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  brandText: {
+    gap: 1,
+  },
+  brandTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 25,
+    color: theme.colors.text,
+  },
+  brandSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: 11,
+    color: theme.colors.textMuted,
+  },
+  headerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#EEF0F4",
+  },
+  searchWrap: {
+    width: "100%",
+  },
   sectionRow: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
+    paddingTop: 2,
+  },
+  sectionEyebrow: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    color: theme.colors.primary,
+    marginBottom: 3,
   },
   section: {
     fontFamily: theme.fonts.heading,
-    fontSize: theme.font.lg,
+    fontSize: 20,
     color: theme.colors.text,
   },
   count: {
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.sm,
+    fontSize: 11,
     color: theme.colors.textMuted,
   },
   sectionRight: {
     flexDirection: "row",
-    alignItems: "baseline",
-    gap: theme.spacing.md,
+    alignItems: "center",
+    gap: 12,
   },
-  viewAll: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
-    color: theme.colors.primary,
+  popularSection: {
+    marginTop: 24,
+    marginBottom: 24,
+  },
+
+  popularCard: {
+    width: 180,
+    marginRight: 12,
+  },
+
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: theme.colors.text,
+    marginBottom: 14,
+  },
+
+  emptyPopularText: {
+    fontSize: 13,
+    color: theme.colors.textMuted,
+    paddingVertical: 12,
+    textAlign: "center",
   },
 });

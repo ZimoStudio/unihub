@@ -437,7 +437,7 @@ export default function ListingDetailScreen() {
       <View style={styles.root}>
         <Skeleton width="100%" height={width} radius={0} />
 
-        <View style={[styles.section, styles.sections]}>
+        <View style={[styles.section, { gap: theme.spacing.md }]}>
           <Skeleton height={28} width="35%" />
           <Skeleton height={20} />
           <Skeleton height={20} width="70%" />
@@ -490,10 +490,10 @@ export default function ListingDetailScreen() {
     <View style={styles.root}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={styles.scrollContent}
       >
-        {/* Galeri gambar listing */}
-        <View>
+        {/* Product gallery */}
+        <View style={styles.gallery}>
           {item.images.length > 0 ? (
             <FlatList
               data={item.images}
@@ -514,7 +514,7 @@ export default function ListingDetailScreen() {
                     source={{ uri: imageUri }}
                     style={{ width, height: width }}
                     contentFit="cover"
-                    transition={100}
+                    transition={150}
                     cachePolicy="memory-disk"
                     recyclingKey={imageUri}
                     allowDownscaling
@@ -529,13 +529,14 @@ export default function ListingDetailScreen() {
                 size={64}
                 color={theme.colors.disabled}
               />
+              <Text style={styles.noImageText}>No image available</Text>
             </View>
           )}
 
           {item.images.length > 1 && (
-            <View style={styles.counter}>
-              <Text style={styles.counterText}>
-                {index + 1}/{item.images.length}
+            <View style={styles.galleryCounter}>
+              <Text style={styles.galleryCounterText}>
+                {index + 1} / {item.images.length}
               </Text>
             </View>
           )}
@@ -574,346 +575,373 @@ export default function ListingDetailScreen() {
           </SafeAreaView>
         </View>
 
-        <View style={styles.sections}>
-          {/* Harga dan tajuk */}
-          <View style={styles.section}>
-            <PriceDisplay value={item.price} decimals={2} size="lg" />
-            <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.posted}>Posted {timeAgo(item.created_at)}</Text>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={17} color="#F5A623" />
-              <Text style={styles.ratingText}>
+        {/* Product information */}
+        <View style={styles.productCard}>
+          <View style={styles.priceHeader}>
+            <View style={styles.priceContainer}>
+              <PriceDisplay value={item.price} decimals={2} size="lg" />
+            </View>
+
+            {item.listing_type === "stock" && (
+              <View style={styles.typeBadge}>
+                <Ionicons
+                  name="cube-outline"
+                  size={13}
+                  color={theme.colors.primary}
+                />
+                <Text style={styles.typeBadgeText}>Stock item</Text>
+              </View>
+            )}
+          </View>
+
+          <Text style={styles.title}>{item.title}</Text>
+
+          <View style={styles.productMeta}>
+            <View style={styles.metaItem}>
+              <Ionicons name="star" size={16} color="#F5A623" />
+              <Text style={styles.metaText}>
                 {productRating.count > 0
-                  ? `${productRating.average.toFixed(1)} (${productRating.count} ${
-                      productRating.count === 1 ? "review" : "reviews"
-                    })`
+                  ? `${productRating.average.toFixed(1)} (${productRating.count} reviews)`
                   : "No reviews yet"}
               </Text>
             </View>
 
+            <View style={styles.metaDivider} />
+
+            <Text style={styles.metaText}>
+              Posted {timeAgo(item.created_at)}
+            </Text>
+          </View>
+
+          <View style={styles.statusRow}>
             {item.status === "sold" && (
-              <View style={styles.soldBadge}>
-                <Text style={styles.soldText}>Sold</Text>
+              <View style={styles.statusBadgeDanger}>
+                <Text style={styles.statusBadgeDangerText}>Sold</Text>
               </View>
             )}
 
-            {item.listing_type === "stock" &&
-              item.status === "active" &&
+            {item.status === "active" &&
+              item.listing_type === "stock" &&
               availableStock <= 0 && (
-                <View style={styles.soldBadge}>
-                  <Text style={styles.soldText}>Out of stock</Text>
+                <View style={styles.statusBadgeDanger}>
+                  <Text style={styles.statusBadgeDangerText}>Out of stock</Text>
                 </View>
               )}
-          </View>
 
-          {/* Butiran listing */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Details</Text>
-
-            {details.map((detail, i) => (
-              <View
-                key={detail.label}
-                style={[
-                  styles.detailRow,
-                  i < details.length - 1 && styles.detailDivider,
-                ]}
-              >
-                <Text style={styles.detailLabel}>{detail.label}</Text>
-                <Text style={styles.detailValue} numberOfLines={2}>
-                  {detail.value}
-                </Text>
+            {item.status === "active" && !unavailable && (
+              <View style={styles.statusBadgeSuccess}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusBadgeSuccessText}>Available</Text>
               </View>
-            ))}
+            )}
+          </View>
+        </View>
+
+        {/* Product details */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeading}>
+            <Text style={styles.sectionTitle}>Product details</Text>
           </View>
 
-          {/* Penerangan */}
-          {!!item.description && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Description</Text>
-              <Text style={styles.desc}>{item.description}</Text>
-            </View>
-          )}
-
-          {/* Product Reviews */}
-          <View style={styles.section}>
-            <View style={styles.reviewHeader}>
-              <Text style={styles.sectionTitle}>Product Reviews</Text>
-              <Text style={styles.sellerMeta}>
-                {productReviews.length}{" "}
-                {productReviews.length === 1 ? "review" : "reviews"}
+          {details.map((detail, i) => (
+            <View
+              key={detail.label}
+              style={[
+                styles.detailRow,
+                i < details.length - 1 && styles.detailDivider,
+              ]}
+            >
+              <Text style={styles.detailLabel}>{detail.label}</Text>
+              <Text style={styles.detailValue} numberOfLines={2}>
+                {detail.value}
               </Text>
             </View>
+          ))}
+        </View>
 
-            {productReviews.length === 0 ? (
-              <Text style={styles.sellerMeta}>No product reviews yet.</Text>
-            ) : (
-              productReviews.map((review) => (
-                <View key={review.id} style={styles.productReview}>
-                  <View style={styles.productReviewTop}>
+        {/* Description */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Description</Text>
+
+          {!!item.description ? (
+            <Text style={styles.desc}>{item.description}</Text>
+          ) : (
+            <Text style={styles.emptyText}>
+              No description provided by the seller.
+            </Text>
+          )}
+        </View>
+
+        {/* Seller information */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Seller information</Text>
+
+          <Pressable
+            style={styles.sellerCard}
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: "/seller-profile/[id]",
+                params: { id: item.seller_id },
+              })
+            }
+          >
+            <Avatar
+              uri={item.seller?.avatar_url}
+              name={item.seller?.full_name}
+              size={52}
+            />
+
+            <View style={styles.sellerInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.sellerName} numberOfLines={1}>
+                  {item.seller?.full_name ?? "User"}
+                </Text>
+                {item.seller?.is_student_verified && <StudentBadge />}
+              </View>
+
+              <Text style={styles.sellerMeta}>
+                {item.seller?.is_student_verified
+                  ? item.seller.university || "Verified student"
+                  : "Not verified as student"}
+              </Text>
+
+              <View style={styles.sellerRating}>
+                <Ionicons name="star" size={14} color="#F5A623" />
+                <Text style={styles.sellerRatingText}>
+                  {sellerRating.count > 0
+                    ? `${sellerRating.average.toFixed(1)} (${sellerRating.count} reviews)`
+                    : "No reviews yet"}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.viewProfile}>
+              <Text style={styles.viewProfileText}>View</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={theme.colors.primary}
+              />
+            </View>
+          </Pressable>
+
+          {sellerBadges.length > 0 && (
+            <View style={styles.sellerBadgesSection}>
+              <Text style={styles.sellerBadgesTitle}>Seller achievements</Text>
+
+              <View style={styles.sellerBadgesList}>
+                {sellerBadges.map((badge) => {
+                  const colors = getSellerBadgeColors(badge.name);
+
+                  return (
+                    <View
+                      key={badge.id}
+                      style={[
+                        styles.sellerBadge,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="ribbon" size={15} color={colors.icon} />
+                      <Text
+                        style={[styles.sellerBadgeText, { color: colors.text }]}
+                      >
+                        {badge.name}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Product reviews */}
+        <View style={styles.section}>
+          <View style={styles.reviewHeader}>
+            <Text style={styles.sectionTitle}>Product reviews</Text>
+            <Text style={styles.reviewCount}>
+              {productReviews.length} reviews
+            </Text>
+          </View>
+
+          {productReviews.length === 0 ? (
+            <View style={styles.emptyReviews}>
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={30}
+                color={theme.colors.disabled}
+              />
+              <Text style={styles.emptyText}>No product reviews yet.</Text>
+            </View>
+          ) : (
+            productReviews.map((review) => (
+              <View key={review.id} style={styles.productReview}>
+                <View style={styles.productReviewTop}>
+                  <Avatar
+                    uri={review.buyer?.avatar_url}
+                    name={review.buyer?.full_name}
+                    size={40}
+                  />
+
+                  <View style={styles.productReviewInfo}>
+                    <Text style={styles.sellerName} numberOfLines={1}>
+                      {review.buyer?.full_name ?? "UniHub Buyer"}
+                    </Text>
+                    <Text style={styles.sellerMeta}>
+                      {new Date(review.created_at).toLocaleDateString()}
+                    </Text>
+                  </View>
+
+                  <View style={styles.reviewStars}>
+                    {Array.from({ length: 5 }, (_, i) => (
+                      <Ionicons
+                        key={i}
+                        name={i < review.rating ? "star" : "star-outline"}
+                        size={14}
+                        color="#F5A623"
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {!!review.comment && (
+                  <Text style={styles.desc}>{review.comment}</Text>
+                )}
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Owner management */}
+        {isOwner && (
+          <>
+            {!isReadOnly && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Manage listing</Text>
+
+                <View style={styles.manage}>
+                  <MenuRow
+                    icon="create-outline"
+                    label="Edit listing"
+                    onPress={() =>
+                      router.push({
+                        pathname: "/sell",
+                        params: { id: item.id },
+                      })
+                    }
+                  />
+
+                  {item.listing_type === "stock" && (
+                    <View style={styles.restockSection}>
+                      <Text style={styles.sectionTitle}>Restock inventory</Text>
+
+                      <Text style={styles.sellerMeta}>
+                        Current stock: {item.stock_quantity} units
+                      </Text>
+
+                      <TextField
+                        label="Additional quantity"
+                        value={restockQuantity}
+                        onChangeText={setRestockQuantity}
+                        placeholder="Enter quantity"
+                        keyboardType="number-pad"
+                        maxLength={6}
+                      />
+
+                      <Button
+                        title="Add Stock"
+                        loading={restocking}
+                        disabled={restocking}
+                        onPress={handleRestock}
+                      />
+                    </View>
+                  )}
+
+                  {item.listing_type === "used" && (
+                    <MenuRow
+                      icon={
+                        item.status === "sold"
+                          ? "refresh-outline"
+                          : "checkmark-done-outline"
+                      }
+                      label={
+                        item.status === "sold"
+                          ? "Reactivate listing"
+                          : "Mark as sold"
+                      }
+                      divider
+                      onPress={toggleSold}
+                    />
+                  )}
+
+                  <MenuRow
+                    icon="trash-outline"
+                    label="Delete listing"
+                    destructive
+                    divider
+                    onPress={() => setDeleteOpen(true)}
+                  />
+                </View>
+              </View>
+            )}
+
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>
+                Messages about this item ({inquiries.length})
+              </Text>
+
+              {inquiries.length === 0 ? (
+                <Text style={styles.emptyText}>
+                  No one has messaged you about this item yet.
+                </Text>
+              ) : (
+                inquiries.map((conversation) => (
+                  <Pressable
+                    key={conversation.id}
+                    style={styles.inquiry}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({
+                        pathname: "/chat/[id]",
+                        params: { id: conversation.id },
+                      })
+                    }
+                  >
                     <Avatar
-                      uri={review.buyer?.avatar_url}
-                      name={review.buyer?.full_name}
+                      uri={conversation.buyer?.avatar_url}
+                      name={conversation.buyer?.full_name}
                       size={40}
                     />
 
-                    <View style={styles.productReviewInfo}>
+                    <View style={styles.sellerInfo}>
                       <Text style={styles.sellerName} numberOfLines={1}>
-                        {review.buyer?.full_name ?? "UniHub Buyer"}
+                        {conversation.buyer?.full_name ?? "User"}
                       </Text>
-
-                      <Text style={styles.sellerMeta}>
-                        {new Date(review.created_at).toLocaleDateString()}
+                      <Text style={styles.sellerMeta} numberOfLines={1}>
+                        {conversation.last_message}
                       </Text>
                     </View>
 
-                    <View style={styles.reviewStars}>
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Ionicons
-                          key={index}
-                          name={index < review.rating ? "star" : "star-outline"}
-                          size={15}
-                          color="#F5A623"
-                        />
-                      ))}
-                    </View>
-                  </View>
-
-                  {!!review.comment && (
-                    <Text style={styles.desc}>{review.comment}</Text>
-                  )}
-                </View>
-              ))
-            )}
-          </View>
-
-          {/* Maklumat penjual */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Seller</Text>
-
-            <Pressable
-              style={styles.seller}
-              accessibilityRole="button"
-              onPress={() =>
-                router.push({
-                  pathname: "/seller-profile/[id]",
-                  params: { id: item.seller_id },
-                })
-              }
-            >
-              <Avatar
-                uri={item.seller?.avatar_url}
-                name={item.seller?.full_name}
-                size={48}
-              />
-
-              <View style={styles.sellerInfo}>
-                <View style={styles.nameRow}>
-                  <Text style={styles.sellerName} numberOfLines={1}>
-                    {item.seller?.full_name ?? "User"}
-                  </Text>
-
-                  {item.seller?.is_student_verified && <StudentBadge />}
-                </View>
-
-                {(!item.seller?.is_student_verified ||
-                  !!item.seller?.university) && (
-                  <Text style={styles.sellerMeta}>
-                    {item.seller?.is_student_verified
-                      ? item.seller.university
-                      : "Not verified as student"}
-                  </Text>
-                )}
-
-                <Text style={styles.sellerMeta}>View profile</Text>
-
-                <View style={styles.ratingRow}>
-                  <Ionicons name="star" size={15} color="#F5A623" />
-
-                  <Text style={styles.ratingText}>
-                    {sellerRating.count > 0
-                      ? `${sellerRating.average.toFixed(1)} (${sellerRating.count} reviews)`
-                      : "No reviews yet"}
-                  </Text>
-                </View>
-
-                {/* Seller Achievements */}
-                {sellerBadges.length > 0 && (
-                  <View style={styles.sellerBadgesSection}>
-                    <Text style={styles.sellerBadgesTitle}>
-                      Seller Achievements
-                    </Text>
-
-                    <View style={styles.sellerBadgesList}>
-                      {sellerBadges.map((badge) => {
-                        const colors = getSellerBadgeColors(badge.name);
-
-                        return (
-                          <View
-                            key={badge.id}
-                            style={[
-                              styles.sellerBadge,
-                              {
-                                backgroundColor: colors.background,
-                                borderColor: colors.border,
-                              },
-                            ]}
-                          >
-                            <Ionicons
-                              name="ribbon"
-                              size={15}
-                              color={colors.icon}
-                            />
-                            <Text
-                              style={[
-                                styles.sellerBadgeText,
-                                { color: colors.text },
-                              ]}
-                            >
-                              {badge.name}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-              </View>
-
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={theme.colors.disabled}
-              />
-            </Pressable>
-          </View>
-
-          {/* Bahagian pengurusan untuk pemilik */}
-          {isOwner && (
-            <>
-              {!isReadOnly && (
-                <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>Manage listing</Text>
-
-                  <View style={styles.manage}>
-                    <MenuRow
-                      icon="create-outline"
-                      label="Edit listing"
-                      onPress={() =>
-                        router.push({
-                          pathname: "/sell",
-                          params: { id: item.id },
-                        })
-                      }
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={theme.colors.disabled}
                     />
-
-                    {item.listing_type === "stock" && (
-                      <View style={styles.restockSection}>
-                        <Text style={styles.sectionTitle}>
-                          Restock inventory
-                        </Text>
-
-                        <Text style={styles.sellerMeta}>
-                          Current stock: {item.stock_quantity} units
-                        </Text>
-
-                        <TextField
-                          label="Additional quantity"
-                          value={restockQuantity}
-                          onChangeText={setRestockQuantity}
-                          placeholder="Enter quantity"
-                          keyboardType="number-pad"
-                          maxLength={6}
-                        />
-
-                        <Button
-                          title="Add Stock"
-                          loading={restocking}
-                          disabled={restocking}
-                          onPress={handleRestock}
-                        />
-                      </View>
-                    )}
-
-                    {item.listing_type === "used" && (
-                      <MenuRow
-                        icon={
-                          item.status === "sold"
-                            ? "refresh-outline"
-                            : "checkmark-done-outline"
-                        }
-                        label={
-                          item.status === "sold"
-                            ? "Reactivate listing"
-                            : "Mark as sold"
-                        }
-                        divider
-                        onPress={toggleSold}
-                      />
-                    )}
-
-                    <MenuRow
-                      icon="trash-outline"
-                      label="Delete listing"
-                      destructive
-                      divider
-                      onPress={() => setDeleteOpen(true)}
-                    />
-                  </View>
-                </View>
+                  </Pressable>
+                ))
               )}
+            </View>
+          </>
+        )}
 
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>
-                  Messages about this item ({inquiries.length})
-                </Text>
-
-                {inquiries.length === 0 ? (
-                  <Text style={styles.sellerMeta}>
-                    No one has messaged you about this item yet.
-                  </Text>
-                ) : (
-                  inquiries.map((conversation) => (
-                    <Pressable
-                      key={conversation.id}
-                      style={styles.inquiry}
-                      accessibilityRole="button"
-                      onPress={() =>
-                        router.push({
-                          pathname: "/chat/[id]",
-                          params: { id: conversation.id },
-                        })
-                      }
-                    >
-                      <Avatar
-                        uri={conversation.buyer?.avatar_url}
-                        name={conversation.buyer?.full_name}
-                        size={40}
-                      />
-
-                      <View style={styles.sellerInfo}>
-                        <Text style={styles.sellerName} numberOfLines={1}>
-                          {conversation.buyer?.full_name ?? "User"}
-                        </Text>
-                        <Text style={styles.sellerMeta} numberOfLines={1}>
-                          {conversation.last_message}
-                        </Text>
-                      </View>
-
-                      <Ionicons
-                        name="chevron-forward"
-                        size={18}
-                        color={theme.colors.disabled}
-                      />
-                    </Pressable>
-                  ))
-                )}
-              </View>
-            </>
-          )}
-        </View>
+        <View style={{ height: 12 }} />
       </ScrollView>
 
-      {/* Bar tindakan di bahagian bawah */}
+      {/* Sticky bottom action bar */}
       <SafeAreaView edges={["bottom"]} style={styles.bottom}>
         {isOwner ? (
           isReadOnly ? (
@@ -925,13 +953,33 @@ export default function ListingDetailScreen() {
             <Button
               title="Edit listing"
               onPress={() =>
-                router.push({ pathname: "/sell", params: { id: item.id } })
+                router.push({
+                  pathname: "/sell",
+                  params: { id: item.id },
+                })
               }
             />
           )
         ) : (
           <View style={styles.actions}>
-            <View style={styles.actionHalf}>
+            <Pressable
+              style={styles.chatAction}
+              disabled={isReadOnly || contacting}
+              onPress={onContact}
+            >
+              {contacting ? (
+                <Skeleton width={22} height={22} radius={6} />
+              ) : (
+                <Ionicons
+                  name="chatbubble-ellipses-outline"
+                  size={21}
+                  color={theme.colors.primary}
+                />
+              )}
+              <Text style={styles.chatActionText}>Chat</Text>
+            </Pressable>
+
+            <View style={styles.cartAction}>
               <Button
                 title={inCart ? "View cart" : "Add to cart"}
                 variant="outline"
@@ -941,6 +989,7 @@ export default function ListingDetailScreen() {
                     toast.error("Your account is in read-only mode.");
                     return;
                   }
+
                   if (inCart) {
                     router.push("/cart");
                   } else if (await toggleCart(item.id)) {
@@ -949,19 +998,10 @@ export default function ListingDetailScreen() {
                 }}
               />
             </View>
-            <View style={styles.actionHalf}>
-              <Button
-                title={unavailable ? "Unavailable" : "Contact seller"}
-                loading={contacting}
-                disabled={unavailable || isReadOnly}
-                onPress={onContact}
-              />
-            </View>
           </View>
         )}
       </SafeAreaView>
 
-      {/* Delete sheet mesti berada di dalam root, di luar loading return */}
       {isOwner && !isReadOnly && (
         <DeleteListingSheet
           visible={deleteOpen}
@@ -983,10 +1023,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.background,
   },
+  scrollContent: {
+    paddingBottom: 130,
+    gap: theme.spacing.sm,
+  },
+  gallery: {
+    position: "relative",
+    backgroundColor: theme.colors.placeholder,
+  },
   noImage: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.colors.placeholder,
+    gap: theme.spacing.sm,
+  },
+  noImageText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
   },
   topBar: {
     position: "absolute",
@@ -998,6 +1051,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.sm,
   },
+  topActions: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+  },
   menuCircle: {
     width: 44,
     height: 44,
@@ -1007,7 +1064,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     ...theme.shadow.card,
   },
-  counter: {
+  galleryCounter: {
     position: "absolute",
     right: theme.spacing.lg,
     bottom: theme.spacing.lg,
@@ -1016,41 +1073,112 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.full,
     backgroundColor: theme.colors.overlay,
   },
-  counterText: {
+  galleryCounterText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.xs,
     color: theme.colors.white,
   },
-  sections: {
+  productCard: {
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+  },
+  priceHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: theme.spacing.sm,
   },
-  section: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.lg,
-    backgroundColor: theme.colors.surface,
+  priceContainer: {
+    flex: 1,
+  },
+  typeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  typeBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.primary,
   },
   title: {
     fontFamily: theme.fonts.heading,
     fontSize: theme.font.xl,
-    lineHeight: 28,
+    lineHeight: 29,
     color: theme.colors.text,
   },
-  posted: {
+  productMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: theme.spacing.md,
+  },
+  metaItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  metaText: {
     fontFamily: theme.fonts.body,
     fontSize: theme.font.sm,
     color: theme.colors.textMuted,
   },
-  soldBadge: {
+  metaDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: theme.colors.border,
+  },
+  statusRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.sm,
+  },
+  statusBadgeDanger: {
     alignSelf: "flex-start",
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+    paddingVertical: 6,
     borderRadius: theme.radius.full,
     backgroundColor: theme.colors.dangerSoft,
   },
-  soldText: {
+  statusBadgeDangerText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.xs,
     color: theme.colors.danger,
+  },
+  statusBadgeSuccess: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.successSoft,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: theme.colors.success,
+  },
+  statusBadgeSuccessText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.success,
+  },
+  section: {
+    padding: theme.spacing.lg,
+    gap: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+  },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   sectionTitle: {
     fontFamily: theme.fonts.heading,
@@ -1060,6 +1188,7 @@ const styles = StyleSheet.create({
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     gap: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
   },
@@ -1085,19 +1214,25 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: theme.colors.text,
   },
-  seller: {
+  emptyText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    lineHeight: 21,
+    color: theme.colors.textMuted,
+  },
+  sellerCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.md,
   },
   sellerInfo: {
     flex: 1,
-    gap: 2,
+    gap: 4,
   },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
   },
   sellerName: {
     flexShrink: 1,
@@ -1107,16 +1242,38 @@ const styles = StyleSheet.create({
   },
   sellerMeta: {
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.sm,
+    fontSize: theme.font.xs,
     color: theme.colors.textMuted,
   },
+  sellerRating: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  sellerRatingText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  viewProfile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  viewProfileText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.primary,
+  },
   sellerBadgesSection: {
-    gap: theme.spacing.xs,
-    marginTop: theme.spacing.xs,
+    gap: theme.spacing.sm,
+    paddingTop: theme.spacing.md,
+    borderTopWidth: theme.border.width,
+    borderTopColor: theme.colors.border,
   },
   sellerBadgesTitle: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.xs,
+    fontSize: theme.font.sm,
     color: theme.colors.text,
   },
   sellerBadgesList: {
@@ -1127,74 +1284,31 @@ const styles = StyleSheet.create({
   sellerBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 5,
     paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
     borderWidth: 1,
   },
   sellerBadgeText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: theme.font.xs,
-    color: theme.colors.text,
-  },
-  bottom: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
-    backgroundColor: theme.colors.surface,
-    borderTopWidth: theme.border.width,
-    borderTopColor: theme.colors.border,
-  },
-  ownerNote: {
-    textAlign: "center",
-    fontFamily: theme.fonts.body,
-    color: theme.colors.textMuted,
-    paddingVertical: theme.spacing.md,
-  },
-  manage: {
-    overflow: "hidden",
-    borderRadius: theme.radius.md,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-  },
-  inquiry: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-  },
-  topActions: { flexDirection: "row", gap: theme.spacing.sm },
-  actions: { flexDirection: "row", gap: theme.spacing.md },
-  actionHalf: { flex: 1 },
-  ratingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 4,
-  },
-  ratingText: {
-    fontFamily: theme.fonts.body,
-    fontSize: theme.font.sm,
-    color: theme.colors.textMuted,
-  },
-  restockSection: {
-    gap: theme.spacing.md,
-    marginTop: theme.spacing.md,
-    padding: theme.spacing.lg,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surface,
   },
   reviewHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    justifyContent: "space-between",
+  },
+  reviewCount: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  emptyReviews: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: theme.spacing.xl,
+    gap: theme.spacing.sm,
   },
   productReview: {
     gap: theme.spacing.sm,
@@ -1209,11 +1323,71 @@ const styles = StyleSheet.create({
   },
   productReviewInfo: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   reviewStars: {
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
+  },
+  manage: {
+    overflow: "hidden",
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+  },
+  restockSection: {
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+  },
+  inquiry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+  },
+  bottom: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
+    backgroundColor: theme.colors.surface,
+    borderTopWidth: theme.border.width,
+    borderTopColor: theme.colors.border,
+    ...theme.shadow.raised,
+  },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+  },
+  chatAction: {
+    minWidth: 64,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: theme.spacing.xs,
+  },
+  chatActionText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.xs,
+    color: theme.colors.primary,
+  },
+  cartAction: {
+    flex: 1,
+  },
+  ownerNote: {
+    textAlign: "center",
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    paddingVertical: theme.spacing.md,
   },
 });

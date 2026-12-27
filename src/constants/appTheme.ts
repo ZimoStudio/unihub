@@ -2,14 +2,19 @@ export const theme = {
   colors: {
     primary: "#006BE6",
     primaryDark: "#0050B3",
-    primarySoft: "#ECF5FE",
-    accent: "#FEB30D",
-    background: "#F4F7FD",
+    primarySoft: "#EAF2FC",
+
+    accent: "#F2D43D",
+    accentSoft: "#FFF9D9",
+
+    background: "#F7F9FC",
     surface: "#FFFFFF",
-    placeholder: "#E8EDF5",
+    placeholder: "#EDF1F6",
+
     text: "#1E2125",
-    textMuted: "#5F6B7A",
-    border: "#E3E8F0",
+    textMuted: "#667085",
+    border: "#E5E9F0",
+
     danger: "#B42318",
     dangerSoft: "#FDE8E6",
     success: "#1F7A4D",

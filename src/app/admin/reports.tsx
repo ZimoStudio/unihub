@@ -717,162 +717,249 @@ export default function AdminReportsScreen() {
         }
         ListHeaderComponent={
           <View>
-            {/* Back button di baris paling atas */}
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => router.back()}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name="arrow-back"
-                size={18}
-                color={theme.colors.primary}
-              />
-              <Text style={styles.backButtonText}>Back</Text>
-            </TouchableOpacity>
+            {/* Top navigation */}
+            <View style={styles.topBar}>
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => router.back()}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="arrow-back"
+                  size={19}
+                  color={theme.colors.text}
+                />
+              </TouchableOpacity>
 
-            {/* Header utama */}
-            <View style={styles.header}>
-              <View style={styles.headerIcon}>
+              <Text style={styles.topBarLabel}>ADMIN PANEL</Text>
+
+              <View style={styles.adminIndicator}>
                 <Ionicons
                   name="shield-checkmark"
-                  size={23}
-                  color={theme.colors.white}
+                  size={14}
+                  color={theme.colors.success}
                 />
-              </View>
-
-              <View style={styles.headerText}>
-                <Text style={styles.eyebrow}>UNIHUB</Text>
-                <Text style={styles.title}>Admin Reports</Text>
-                <Text style={styles.subtitle}>
-                  {activeTab === "transactions"
-                    ? "Manage transaction reports"
-                    : "Manage user and listing reports"}
-                </Text>
-
-                <View style={styles.manageAccountRow}>
-                  <TouchableOpacity
-                    style={styles.manageButton}
-                    onPress={() => router.push("/admin/account-moderation")}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name="people-outline"
-                      size={18}
-                      color={theme.colors.white}
-                    />
-                    <Text style={styles.manageButtonText}>Manage Accounts</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.manageButton}
-                    onPress={() => router.push("/admin/seller-badges")}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name="ribbon-outline"
-                      size={18}
-                      color={theme.colors.white}
-                    />
-                    <Text style={styles.manageButtonText}>
-                      Manage Seller Badges
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                <Text style={styles.adminIndicatorText}>Admin</Text>
               </View>
             </View>
 
-            {/* Kekalkan ScrollView filters dan kandungan selepas ini */}
+            {/* Page heading */}
+            <View style={styles.pageHeading}>
+              <Text style={styles.pageTitle}>Reports</Text>
+              <Text style={styles.pageSubtitle}>
+                Review and manage reports submitted by the UniHub community.
+              </Text>
+            </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filters}
-            >
-              {[
-                { value: "transactions", label: "Transaction Reports" },
-                { value: "users", label: "User & Listing Reports" },
-              ].map((tab) => {
-                const active = activeTab === tab.value;
+            {/* Admin shortcuts */}
+            <View style={styles.shortcutRow}>
+              <TouchableOpacity
+                style={styles.shortcutCard}
+                onPress={() => router.push("/admin/account-moderation")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.shortcutIcon}>
+                  <Ionicons
+                    name="people-outline"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                </View>
+                <View style={styles.shortcutTextContainer}>
+                  <Text style={styles.shortcutTitle}>Accounts</Text>
+                  <Text style={styles.shortcutSubtitle}>Manage users</Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={17}
+                  color={theme.colors.textMuted}
+                />
+              </TouchableOpacity>
 
-                return (
-                  <TouchableOpacity
-                    key={tab.value}
-                    style={[styles.filterButton, active && styles.filterActive]}
-                    onPress={() => setActiveTab(tab.value as typeof activeTab)}
-                  >
-                    <Text
-                      style={[
-                        styles.filterText,
-                        active && styles.filterTextActive,
-                      ]}
-                    >
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+              <TouchableOpacity
+                style={styles.shortcutCard}
+                onPress={() => router.push("/admin/seller-badges")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.shortcutIcon}>
+                  <Ionicons
+                    name="ribbon-outline"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                </View>
+                <View style={styles.shortcutTextContainer}>
+                  <Text style={styles.shortcutTitle}>Seller badges</Text>
+                  <Text style={styles.shortcutSubtitle}>Manage badges</Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={17}
+                  color={theme.colors.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
 
+            {/* Main tabs */}
+            <View style={styles.tabContainer}>
+              <TouchableOpacity
+                style={[
+                  styles.mainTab,
+                  activeTab === "transactions" && styles.mainTabActive,
+                ]}
+                onPress={() => setActiveTab("transactions")}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="receipt-outline"
+                  size={17}
+                  color={
+                    activeTab === "transactions"
+                      ? theme.colors.primary
+                      : theme.colors.textMuted
+                  }
+                />
+                <Text
+                  style={[
+                    styles.mainTabText,
+                    activeTab === "transactions" && styles.mainTabTextActive,
+                  ]}
+                >
+                  Transactions
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.mainTab,
+                  activeTab === "users" && styles.mainTabActive,
+                ]}
+                onPress={() => setActiveTab("users")}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="people-outline"
+                  size={17}
+                  color={
+                    activeTab === "users"
+                      ? theme.colors.primary
+                      : theme.colors.textMuted
+                  }
+                />
+                <Text
+                  style={[
+                    styles.mainTabText,
+                    activeTab === "users" && styles.mainTabTextActive,
+                  ]}
+                >
+                  Users & Listings
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Transaction overview */}
             {activeTab === "transactions" && (
               <>
-                <View style={styles.summaryHeader}>
-                  <Text style={styles.sectionTitle}>Report overview</Text>
-                  <Text style={styles.totalText}>{reports.length} total</Text>
+                <View style={styles.sectionHeading}>
+                  <View>
+                    <Text style={styles.sectionTitle}>Overview</Text>
+                    <Text style={styles.sectionSubtitle}>
+                      Transaction report summary
+                    </Text>
+                  </View>
+
+                  <View style={styles.totalBadge}>
+                    <Text style={styles.totalBadgeText}>
+                      {reports.length} total
+                    </Text>
+                  </View>
                 </View>
 
                 <View style={styles.statsGrid}>
                   <View style={styles.statCard}>
-                    <View style={styles.statTop}>
-                      <Ionicons
-                        name="alert-circle-outline"
-                        size={19}
-                        color="#A15C00"
-                      />
+                    <View style={styles.statCardTop}>
+                      <View
+                        style={[
+                          styles.statIcon,
+                          { backgroundColor: "#FFF3D6" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="alert-circle-outline"
+                          size={19}
+                          color="#A15C00"
+                        />
+                      </View>
                       <Text style={styles.statLabel}>Open</Text>
                     </View>
                     <Text style={styles.statNumber}>{openCount}</Text>
                   </View>
 
                   <View style={styles.statCard}>
-                    <View style={styles.statTop}>
-                      <Ionicons
-                        name="search-outline"
-                        size={19}
-                        color={theme.colors.primary}
-                      />
+                    <View style={styles.statCardTop}>
+                      <View
+                        style={[
+                          styles.statIcon,
+                          { backgroundColor: theme.colors.primarySoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name="search-outline"
+                          size={19}
+                          color={theme.colors.primary}
+                        />
+                      </View>
                       <Text style={styles.statLabel}>Reviewing</Text>
                     </View>
                     <Text style={styles.statNumber}>{reviewingCount}</Text>
                   </View>
 
                   <View style={styles.statCard}>
-                    <View style={styles.statTop}>
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={19}
-                        color={theme.colors.success}
-                      />
+                    <View style={styles.statCardTop}>
+                      <View
+                        style={[
+                          styles.statIcon,
+                          { backgroundColor: theme.colors.successSoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name="checkmark-circle-outline"
+                          size={19}
+                          color={theme.colors.success}
+                        />
+                      </View>
                       <Text style={styles.statLabel}>Resolved</Text>
                     </View>
                     <Text style={styles.statNumber}>{resolvedCount}</Text>
                   </View>
 
                   <View style={styles.statCard}>
-                    <View style={styles.statTop}>
-                      <Ionicons
-                        name="close-circle-outline"
-                        size={19}
-                        color={theme.colors.danger}
-                      />
+                    <View style={styles.statCardTop}>
+                      <View
+                        style={[
+                          styles.statIcon,
+                          { backgroundColor: theme.colors.dangerSoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name="close-circle-outline"
+                          size={19}
+                          color={theme.colors.danger}
+                        />
+                      </View>
                       <Text style={styles.statLabel}>Rejected</Text>
                     </View>
                     <Text style={styles.statNumber}>{rejectedCount}</Text>
                   </View>
                 </View>
 
-                <View style={styles.filterHeader}>
-                  <Text style={styles.sectionTitle}>Recent reports</Text>
+                <View style={styles.sectionHeading}>
+                  <View>
+                    <Text style={styles.sectionTitle}>Recent reports</Text>
+                    <Text style={styles.sectionSubtitle}>
+                      Filter reports by their current status.
+                    </Text>
+                  </View>
                 </View>
 
                 <ScrollView
@@ -891,6 +978,7 @@ export default function AdminReportsScreen() {
                           active && styles.filterActive,
                         ]}
                         onPress={() => setFilter(item)}
+                        activeOpacity={0.8}
                       >
                         <Text
                           style={[
@@ -898,7 +986,9 @@ export default function AdminReportsScreen() {
                             active && styles.filterTextActive,
                           ]}
                         >
-                          {item === "all" ? "All" : STATUS_CONFIG[item].label}
+                          {item === "all"
+                            ? "All reports"
+                            : STATUS_CONFIG[item].label}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -906,34 +996,66 @@ export default function AdminReportsScreen() {
                 </ScrollView>
               </>
             )}
+
+            {activeTab === "users" && (
+              <View style={styles.userSectionHeading}>
+                <View>
+                  <Text style={styles.sectionTitle}>
+                    User & listing reports
+                  </Text>
+                  <Text style={styles.sectionSubtitle}>
+                    Review reported users and their listings.
+                  </Text>
+                </View>
+                <View style={styles.totalBadge}>
+                  <Text style={styles.totalBadgeText}>
+                    {userReports.length} total
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            <View style={styles.reportListHeading}>
+              <Text style={styles.reportListLabel}>
+                {activeTab === "transactions"
+                  ? "REPORT LIST"
+                  : "USER REPORT LIST"}
+              </Text>
+              <Ionicons
+                name="refresh-outline"
+                size={16}
+                color={theme.colors.textMuted}
+              />
+            </View>
           </View>
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator
-              size="large"
-              color={theme.colors.primary}
-              style={styles.loader}
-            />
+            <View style={styles.emptyState}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+              <Text style={styles.emptyText}>Loading reports...</Text>
+            </View>
           ) : (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
                 <Ionicons
                   name="file-tray-outline"
-                  size={32}
+                  size={30}
                   color={theme.colors.primary}
                 />
               </View>
               <Text style={styles.emptyTitle}>No reports found</Text>
               <Text style={styles.emptyText}>
-                There are no reports in this category yet.
+                {activeTab === "transactions"
+                  ? "There are no transaction reports matching this filter."
+                  : "There are no user or listing reports yet."}
               </Text>
             </View>
           )
         }
       />
 
-      {loading && reports.length > 0 && (
+      {loading && (reports.length > 0 || userReports.length > 0) && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator color={theme.colors.primary} />
         </View>
@@ -1010,6 +1132,153 @@ const styles = StyleSheet.create({
     fontSize: theme.font.xs,
     fontFamily: theme.fonts.body,
   },
+
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.xl,
+  },
+  topBarLabel: {
+    flex: 1,
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    letterSpacing: 1.2,
+    color: theme.colors.textMuted,
+  },
+  adminIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: theme.colors.successSoft,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+  },
+  adminIndicatorText: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.success,
+  },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageHeading: {
+    marginBottom: theme.spacing.lg,
+    gap: 5,
+  },
+  pageTitle: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontFamily: theme.fonts.display,
+    color: theme.colors.text,
+    letterSpacing: -0.8,
+  },
+  pageSubtitle: {
+    fontSize: theme.font.sm,
+    lineHeight: 21,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+  },
+  shortcutRow: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.xl,
+  },
+  shortcutCard: {
+    flex: 1,
+    minHeight: 76,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.sm,
+    ...theme.shadow.card,
+  },
+  shortcutIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shortcutTextContainer: {
+    flex: 1,
+    gap: 3,
+  },
+  shortcutTitle: {
+    fontSize: 12,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.text,
+  },
+  shortcutSubtitle: {
+    fontSize: 10,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+  },
+  tabContainer: {
+    flexDirection: "row",
+    backgroundColor: "#EDEFF3",
+    borderRadius: theme.radius.md,
+    padding: 4,
+    marginBottom: theme.spacing.xl,
+  },
+  mainTab: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 5,
+    borderRadius: theme.radius.sm,
+  },
+  mainTabActive: {
+    backgroundColor: theme.colors.surface,
+    ...theme.shadow.card,
+  },
+  mainTabText: {
+    fontSize: 11,
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.textMuted,
+  },
+  mainTabTextActive: {
+    color: theme.colors.primary,
+  },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: theme.spacing.md,
+  },
+  sectionSubtitle: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.body,
+    color: theme.colors.textMuted,
+    marginTop: 3,
+  },
+  totalBadge: {
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: theme.radius.full,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+  },
+  totalBadgeText: {
+    color: theme.colors.primaryDark,
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+  },
   statsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1021,29 +1290,33 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.md,
-    borderWidth: theme.border.width,
+    borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
     ...theme.shadow.card,
   },
-  statTop: {
+  statCardTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing.xs,
+    gap: theme.spacing.sm,
   },
-  statNumber: {
-    fontSize: theme.font.xl,
-    fontFamily: theme.fonts.display,
-    color: theme.colors.text,
-    marginTop: theme.spacing.sm,
+  statIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: theme.radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   statLabel: {
     color: theme.colors.textMuted,
     fontSize: theme.font.xs,
     fontFamily: theme.fonts.bodyBold,
   },
-  filterHeader: {
-    marginBottom: theme.spacing.md,
+  statNumber: {
+    fontSize: 27,
+    fontFamily: theme.fonts.display,
+    color: theme.colors.text,
+    marginTop: theme.spacing.sm,
   },
   filters: {
     gap: theme.spacing.sm,
@@ -1054,7 +1327,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     borderRadius: theme.radius.full,
     backgroundColor: theme.colors.surface,
-    borderWidth: theme.border.width,
+    borderWidth: 1,
     borderColor: theme.colors.border,
   },
   filterActive: {
@@ -1068,6 +1341,25 @@ const styles = StyleSheet.create({
   },
   filterTextActive: {
     color: theme.colors.white,
+  },
+  userSectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: theme.spacing.lg,
+  },
+  reportListHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: theme.spacing.md,
+    paddingTop: theme.spacing.xs,
+  },
+  reportListLabel: {
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    letterSpacing: 1,
+    color: theme.colors.textMuted,
   },
   reportCard: {
     backgroundColor: theme.colors.surface,
@@ -1355,19 +1647,6 @@ const styles = StyleSheet.create({
     fontSize: theme.font.md,
     fontFamily: theme.fonts.bodyBold,
     color: theme.colors.text,
-  },
-  backButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.md,
-    height: 38,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.primarySoft,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    marginBottom: theme.spacing.md,
   },
 
   backButtonText: {

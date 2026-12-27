@@ -284,26 +284,34 @@ export default function AccountModerationScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
-          <Text style={styles.backText}>Back to Admin Reports</Text>
-        </TouchableOpacity>
+        {/* Top Navigation */}
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="arrow-back" size={19} color={theme.colors.text} />
+          </TouchableOpacity>
 
-        <View style={styles.header}>
-          <View style={styles.headerIcon}>
-            <Ionicons name="people" size={24} color={theme.colors.white} />
-          </View>
+          <Text style={styles.topBarLabel}>ADMIN PANEL</Text>
 
-          <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>UNIHUB ADMIN</Text>
-            <Text style={styles.title}>Account Moderation</Text>
-            <Text style={styles.subtitle}>
-              Search users and manage account access.
-            </Text>
+          <View style={styles.adminIndicator}>
+            <Ionicons
+              name="shield-checkmark"
+              size={14}
+              color={theme.colors.success}
+            />
+            <Text style={styles.adminIndicatorText}>Admin</Text>
           </View>
+        </View>
+
+        {/* Page Heading */}
+        <View style={styles.pageHeading}>
+          <Text style={styles.pageTitle}>Account Moderation</Text>
+          <Text style={styles.pageSubtitle}>
+            Search users and manage account access.
+          </Text>
         </View>
 
         <View style={styles.card}>
@@ -733,50 +741,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: theme.colors.background,
   },
-  backButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.lg,
-  },
-  backText: {
-    fontSize: theme.font.sm,
-    fontFamily: theme.fonts.bodyBold,
-    color: theme.colors.text,
-  },
-  header: {
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.md,
     marginBottom: theme.spacing.xl,
   },
-  headerIcon: {
-    width: 50,
-    height: 50,
+  topBarLabel: {
+    flex: 1,
+    fontSize: theme.font.xs,
+    fontFamily: theme.fonts.bodyBold,
+    letterSpacing: 1.2,
+    color: theme.colors.textMuted,
+  },
+  backButton: {
+    width: 38,
+    height: 38,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerText: {
-    flex: 1,
+  adminIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: theme.colors.successSoft,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
   },
-  eyebrow: {
+  adminIndicatorText: {
     fontSize: theme.font.xs,
     fontFamily: theme.fonts.bodyBold,
-    color: theme.colors.textMuted,
-    letterSpacing: 1,
+    color: theme.colors.success,
   },
-  title: {
-    fontSize: theme.font.xl,
-    fontFamily: theme.fonts.heading,
+  pageHeading: {
+    marginBottom: theme.spacing.lg,
+    gap: 5,
+  },
+  pageTitle: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontFamily: theme.fonts.display,
     color: theme.colors.text,
+    letterSpacing: -0.8,
   },
-  subtitle: {
+  pageSubtitle: {
     fontSize: theme.font.sm,
+    lineHeight: 21,
     fontFamily: theme.fonts.body,
     color: theme.colors.textMuted,
-    marginTop: 2,
   },
   card: {
     backgroundColor: theme.colors.surface,
@@ -784,14 +801,42 @@ const styles = StyleSheet.create({
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     padding: theme.spacing.lg,
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.xl,
     ...theme.shadow.card,
   },
   sectionTitle: {
-    fontSize: theme.font.lg,
+    fontSize: theme.font.md,
     fontFamily: theme.fonts.heading,
     color: theme.colors.text,
     marginBottom: theme.spacing.md,
+  },
+  categoryDropdown: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: theme.colors.background,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
+  },
+  categoryOptions: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    marginBottom: theme.spacing.md,
+    overflow: "hidden",
+  },
+  categoryOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: theme.spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.border,
   },
   input: {
     minHeight: 48,
@@ -799,42 +844,52 @@ const styles = StyleSheet.create({
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     borderRadius: theme.radius.md,
-    padding: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
     fontSize: theme.font.sm,
     fontFamily: theme.fonts.body,
     color: theme.colors.text,
   },
   primaryButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: theme.spacing.sm,
     backgroundColor: theme.colors.primary,
-    padding: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
     borderRadius: theme.radius.md,
     marginTop: theme.spacing.md,
   },
-  buttonText: {
-    color: theme.colors.white,
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
-  },
-  disabled: {
-    opacity: 0.5,
-  },
   resultsSection: {
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.xl,
+  },
+  filterContainer: {
+    flexDirection: "row",
+    gap: theme.spacing.sm,
+    paddingBottom: theme.spacing.md,
+  },
+  filterChip: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radius.full,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  userResultContainer: {
+    marginBottom: theme.spacing.md,
   },
   userCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.sm,
     backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
+    borderRadius: theme.radius.lg,
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
+    marginBottom: 0,
   },
   userCardSelected: {
     borderColor: theme.colors.primary,
@@ -850,6 +905,66 @@ const styles = StyleSheet.create({
   },
   userInfo: {
     flex: 1,
+    minWidth: 0,
+  },
+  userRight: {
+    alignItems: "flex-end",
+    gap: theme.spacing.sm,
+  },
+  inlineManageCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.lg,
+    padding: theme.spacing.lg,
+    marginTop: theme.spacing.sm,
+    ...theme.shadow.card,
+  },
+  statusOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: theme.spacing.md,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.background,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    marginBottom: theme.spacing.sm,
+  },
+  statusOptionActive: {
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  saveButton: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.primary,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginTop: theme.spacing.xl,
+  },
+  blockButton: {
+    backgroundColor: theme.colors.danger,
+  },
+  loadMoreButton: {
+    backgroundColor: theme.colors.primary,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: theme.spacing.md,
+  },
+  buttonText: {
+    color: theme.colors.white,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+  },
+  disabled: {
+    opacity: 0.5,
   },
   userName: {
     fontSize: theme.font.sm,
@@ -867,10 +982,6 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.body,
     color: theme.colors.textMuted,
     marginTop: 3,
-  },
-  userRight: {
-    alignItems: "flex-end",
-    gap: theme.spacing.sm,
   },
   statusBadge: {
     overflow: "hidden",
@@ -914,22 +1025,6 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.lg,
     marginBottom: theme.spacing.sm,
   },
-  statusOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: theme.spacing.md,
-    padding: theme.spacing.md,
-    backgroundColor: theme.colors.background,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
-    marginBottom: theme.spacing.sm,
-  },
-  statusOptionActive: {
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.primarySoft,
-  },
   optionTextContainer: {
     flex: 1,
   },
@@ -961,36 +1056,10 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
     lineHeight: 18,
   },
-  saveButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: theme.spacing.sm,
-    backgroundColor: theme.colors.primary,
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    marginTop: theme.spacing.xl,
-  },
-  blockButton: {
-    backgroundColor: theme.colors.danger,
-  },
   selectedUserInfo: {
     marginTop: theme.spacing.sm,
     gap: theme.spacing.xs,
   },
-  categoryDropdown: {
-    minHeight: 58,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: theme.colors.background,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-
   categoryLabel: {
     fontSize: theme.font.xs,
     fontFamily: theme.fonts.body,
@@ -1003,25 +1072,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     marginTop: 3,
   },
-
-  categoryOptions: {
-    backgroundColor: theme.colors.background,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
-    marginBottom: theme.spacing.md,
-    overflow: "hidden",
-  },
-
-  categoryOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: theme.spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
-  },
-
   categoryOptionSelected: {
     backgroundColor: theme.colors.primarySoft,
   },
@@ -1035,33 +1085,6 @@ const styles = StyleSheet.create({
   categoryOptionTextSelected: {
     fontFamily: theme.fonts.bodyBold,
     color: theme.colors.primary,
-  },
-  userResultContainer: {
-    marginBottom: theme.spacing.md,
-  },
-
-  inlineManageCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.primary,
-    borderRadius: theme.radius.lg,
-    padding: theme.spacing.lg,
-    marginTop: -theme.spacing.xs,
-    ...theme.shadow.card,
-  },
-  filterContainer: {
-    flexDirection: "row",
-    gap: theme.spacing.sm,
-    paddingBottom: theme.spacing.md,
-  },
-
-  filterChip: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radius.full,
-    borderWidth: theme.border.width,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
   },
 
   filterChipActive: {
@@ -1077,14 +1100,6 @@ const styles = StyleSheet.create({
 
   filterChipTextActive: {
     color: theme.colors.white,
-  },
-  loadMoreButton: {
-    backgroundColor: "#2563EB",
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
   },
 
   loadMoreButtonText: {
