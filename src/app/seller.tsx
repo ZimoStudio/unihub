@@ -293,6 +293,31 @@ export default function MyListings() {
               color={theme.colors.textMuted}
             />
           </Pressable>
+          <Pressable
+            style={styles.managementRow}
+            onPress={() => router.push("/seller-achievements")}
+          >
+            <View style={styles.managementIcon}>
+              <Ionicons
+                name="trophy-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+            </View>
+
+            <View style={styles.managementInfo}>
+              <Text style={styles.managementTitle}>My Seller Achievements</Text>
+              <Text style={styles.managementSubtitle}>
+                View your points, badges and progress
+              </Text>
+            </View>
+
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
         </View>
 
         <View style={styles.listingsHeader}>

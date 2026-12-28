@@ -1342,201 +1342,231 @@ export default function Chat() {
                                 </Text>
                               )}
 
-                              <Text style={styles.codDescription}>
-                                {new Date(
-                                  transaction.created_at,
-                                ).toLocaleDateString("en-MY", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </Text>
-
-                              {items.length > 0 ? (
+                              {transaction.status !== "completed" && (
                                 <>
-                                  {items.map((item) => (
-                                    <View
-                                      key={item.id}
-                                      style={styles.codTransactionProduct}
-                                    >
-                                      {item.image_url ? (
-                                        <Image
-                                          source={{ uri: item.image_url }}
-                                          style={
-                                            styles.codTransactionProductImage
-                                          }
-                                          contentFit="cover"
-                                        />
-                                      ) : (
+                                  <Text style={styles.codDescription}>
+                                    {new Date(
+                                      transaction.created_at,
+                                    ).toLocaleDateString("en-MY", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                    })}
+                                  </Text>
+
+                                  {items.length > 0 ? (
+                                    <>
+                                      {items.map((item) => (
                                         <View
-                                          style={[
-                                            styles.codTransactionProductImage,
-                                            styles.codTransactionProductImageEmpty,
-                                          ]}
+                                          key={item.id}
+                                          style={styles.codTransactionProduct}
                                         >
-                                          <Ionicons
-                                            name="image-outline"
-                                            size={22}
-                                            color={theme.colors.disabled}
-                                          />
-                                        </View>
-                                      )}
-
-                                      <View
-                                        style={styles.codTransactionProductInfo}
-                                      >
-                                        <Text style={styles.codItemTitle}>
-                                          {item.listing_title}
-                                        </Text>
-                                        <Text style={styles.codDescription}>
-                                          Qty: {item.quantity} × RM{" "}
-                                          {Number(item.unit_price).toFixed(2)}
-                                        </Text>
-                                      </View>
-
-                                      <Text style={styles.codProposalLineTotal}>
-                                        RM{" "}
-                                        {(
-                                          item.quantity *
-                                          Number(item.unit_price)
-                                        ).toFixed(2)}
-                                      </Text>
-                                    </View>
-                                  ))}
-
-                                  <View style={styles.codTotal}>
-                                    <Text style={styles.codTotalLabel}>
-                                      Grand Total
-                                    </Text>
-                                    <Text style={styles.codTotalValue}>
-                                      RM {transactionTotal.toFixed(2)}
-                                    </Text>
-                                  </View>
-                                </>
-                              ) : (
-                                <>
-                                  <Text style={styles.codDescription}>
-                                    Listing:{" "}
-                                    {transaction.listing?.title ??
-                                      "Listing unavailable"}
-                                  </Text>
-                                  <Text style={styles.codDescription}>
-                                    Quantity: {transaction.quantity}
-                                  </Text>
-                                </>
-                              )}
-
-                              {(() => {
-                                const handover =
-                                  transactionHandovers[transaction.id];
-
-                                if (!handover) return null;
-
-                                return (
-                                  <View style={styles.codHandoverInfo}>
-                                    <Text style={styles.codSectionTitle}>
-                                      Handover Details
-                                    </Text>
-
-                                    <View style={styles.codHandoverRow}>
-                                      <Ionicons
-                                        name="cube-outline"
-                                        size={18}
-                                        color={theme.colors.primary}
-                                      />
-                                      <View style={styles.codHandoverText}>
-                                        <Text style={styles.codHandoverLabel}>
-                                          Handover Method
-                                        </Text>
-                                        <Text style={styles.codHandoverValue}>
-                                          {handover.handover_method ===
-                                          "seller_delivery"
-                                            ? "Seller Delivery"
-                                            : "Meet-up"}
-                                        </Text>
-                                      </View>
-                                    </View>
-
-                                    {handover.handover_method ===
-                                    "seller_delivery" ? (
-                                      <>
-                                        {[
-                                          [
-                                            "Recipient",
-                                            handover.recipient_name,
-                                          ],
-                                          ["Phone", handover.phone],
-                                          ["Campus", handover.campus],
-                                          ["Block", handover.block],
-                                          ["Room", handover.room],
-                                          [
-                                            "Additional Instructions",
-                                            handover.additional_instructions,
-                                          ],
-                                        ].map(([label, value]) =>
-                                          value ? (
+                                          {item.image_url ? (
+                                            <Image
+                                              source={{ uri: item.image_url }}
+                                              style={
+                                                styles.codTransactionProductImage
+                                              }
+                                              contentFit="cover"
+                                            />
+                                          ) : (
                                             <View
-                                              key={label}
+                                              style={[
+                                                styles.codTransactionProductImage,
+                                                styles.codTransactionProductImageEmpty,
+                                              ]}
+                                            >
+                                              <Ionicons
+                                                name="image-outline"
+                                                size={22}
+                                                color={theme.colors.disabled}
+                                              />
+                                            </View>
+                                          )}
+
+                                          <View
+                                            style={
+                                              styles.codTransactionProductInfo
+                                            }
+                                          >
+                                            <Text style={styles.codItemTitle}>
+                                              {item.listing_title}
+                                            </Text>
+                                            <Text style={styles.codDescription}>
+                                              Qty: {item.quantity} × RM{" "}
+                                              {Number(item.unit_price).toFixed(
+                                                2,
+                                              )}
+                                            </Text>
+                                          </View>
+
+                                          <Text
+                                            style={styles.codProposalLineTotal}
+                                          >
+                                            RM{" "}
+                                            {(
+                                              item.quantity *
+                                              Number(item.unit_price)
+                                            ).toFixed(2)}
+                                          </Text>
+                                        </View>
+                                      ))}
+
+                                      <View style={styles.codTotal}>
+                                        <Text style={styles.codTotalLabel}>
+                                          Grand Total
+                                        </Text>
+                                        <Text style={styles.codTotalValue}>
+                                          RM {transactionTotal.toFixed(2)}
+                                        </Text>
+                                      </View>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Text style={styles.codDescription}>
+                                        Listing:{" "}
+                                        {transaction.listing?.title ??
+                                          "Listing unavailable"}
+                                      </Text>
+                                      <Text style={styles.codDescription}>
+                                        Quantity: {transaction.quantity}
+                                      </Text>
+                                    </>
+                                  )}
+
+                                  {(() => {
+                                    const handover =
+                                      transactionHandovers[transaction.id];
+
+                                    if (!handover) return null;
+
+                                    return (
+                                      <View style={styles.codHandoverInfo}>
+                                        <Text style={styles.codSectionTitle}>
+                                          Handover Details
+                                        </Text>
+
+                                        <View style={styles.codHandoverRow}>
+                                          <Ionicons
+                                            name="cube-outline"
+                                            size={18}
+                                            color={theme.colors.primary}
+                                          />
+                                          <View style={styles.codHandoverText}>
+                                            <Text
+                                              style={styles.codHandoverLabel}
+                                            >
+                                              Handover Method
+                                            </Text>
+                                            <Text
+                                              style={styles.codHandoverValue}
+                                            >
+                                              {handover.handover_method ===
+                                              "seller_delivery"
+                                                ? "Seller Delivery"
+                                                : "Meet-up"}
+                                            </Text>
+                                          </View>
+                                        </View>
+
+                                        {handover.handover_method ===
+                                        "seller_delivery" ? (
+                                          <>
+                                            {[
+                                              [
+                                                "Recipient",
+                                                handover.recipient_name,
+                                              ],
+                                              ["Phone", handover.phone],
+                                              ["Campus", handover.campus],
+                                              ["Block", handover.block],
+                                              ["Room", handover.room],
+                                              [
+                                                "Additional Instructions",
+                                                handover.additional_instructions,
+                                              ],
+                                            ].map(([label, value]) =>
+                                              value ? (
+                                                <View
+                                                  key={label}
+                                                  style={styles.codHandoverText}
+                                                >
+                                                  <Text
+                                                    style={
+                                                      styles.codHandoverLabel
+                                                    }
+                                                  >
+                                                    {label}
+                                                  </Text>
+                                                  <Text
+                                                    style={
+                                                      styles.codHandoverValue
+                                                    }
+                                                  >
+                                                    {value}
+                                                  </Text>
+                                                </View>
+                                              ) : null,
+                                            )}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <View
                                               style={styles.codHandoverText}
                                             >
                                               <Text
                                                 style={styles.codHandoverLabel}
                                               >
-                                                {label}
+                                                Meet-up Location
                                               </Text>
                                               <Text
                                                 style={styles.codHandoverValue}
                                               >
-                                                {value}
+                                                {handover.meetup_location ||
+                                                  "Not specified"}
                                               </Text>
                                             </View>
-                                          ) : null,
+
+                                            {handover.meetup_instructions ? (
+                                              <View
+                                                style={styles.codHandoverText}
+                                              >
+                                                <Text
+                                                  style={
+                                                    styles.codHandoverLabel
+                                                  }
+                                                >
+                                                  Additional Instructions
+                                                </Text>
+                                                <Text
+                                                  style={
+                                                    styles.codHandoverValue
+                                                  }
+                                                >
+                                                  {handover.meetup_instructions}
+                                                </Text>
+                                              </View>
+                                            ) : null}
+                                          </>
                                         )}
-                                      </>
-                                    ) : (
-                                      <>
-                                        <View style={styles.codHandoverText}>
-                                          <Text style={styles.codHandoverLabel}>
-                                            Meet-up Location
-                                          </Text>
-                                          <Text style={styles.codHandoverValue}>
-                                            {handover.meetup_location ||
-                                              "Not specified"}
-                                          </Text>
-                                        </View>
+                                      </View>
+                                    );
+                                  })()}
 
-                                        {handover.meetup_instructions ? (
-                                          <View style={styles.codHandoverText}>
-                                            <Text
-                                              style={styles.codHandoverLabel}
-                                            >
-                                              Additional Instructions
-                                            </Text>
-                                            <Text
-                                              style={styles.codHandoverValue}
-                                            >
-                                              {handover.meetup_instructions}
-                                            </Text>
-                                          </View>
-                                        ) : null}
-                                      </>
-                                    )}
-                                  </View>
-                                );
-                              })()}
-
-                              <Text style={styles.codDescription}>
-                                Seller:{" "}
-                                {transaction.seller_confirmed_at
-                                  ? "Confirmed"
-                                  : "Waiting"}
-                              </Text>
-                              <Text style={styles.codDescription}>
-                                Buyer:{" "}
-                                {transaction.buyer_confirmed_at
-                                  ? "Confirmed"
-                                  : "Waiting"}
-                              </Text>
+                                  <Text style={styles.codDescription}>
+                                    Seller:{" "}
+                                    {transaction.seller_confirmed_at
+                                      ? "Confirmed"
+                                      : "Waiting"}
+                                  </Text>
+                                  <Text style={styles.codDescription}>
+                                    Buyer:{" "}
+                                    {transaction.buyer_confirmed_at
+                                      ? "Confirmed"
+                                      : "Waiting"}
+                                  </Text>
+                                </>
+                              )}
 
                               {transaction.status === "completed" ? (
                                 <Text style={styles.codCompleted}>
