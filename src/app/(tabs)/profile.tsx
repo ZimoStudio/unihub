@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { fetchMyProfile, MyProfile } from "@/lib/listings";
 import { hasReviewedTransaction } from "@/lib/reviews";
+import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { fetchMyPurchases } from "@/lib/transactions";
 import { Ionicons } from "@expo/vector-icons";
@@ -52,6 +53,7 @@ export default function Profile() {
   const userId = session?.user.id;
 
   const [profile, setProfile] = useState<MyProfile | null>(null);
+  const [buyerBorderUri, setBuyerBorderUri] = useState<string | null>(null);
   const [purchaseCounts, setPurchaseCounts] = useState({
     toShip: 0,
     toReceive: 0,
@@ -69,6 +71,32 @@ export default function Profile() {
         fetchMyProfile(),
         fetchMyPurchases(),
       ]);
+
+      // Load equipped Buyer border
+      const { data: equippedBorder, error: equippedError } = await supabase
+        .from("user_avatar_border_equipped")
+        .select("border_id")
+        .eq("user_id", userId)
+        .eq("category", "buyer")
+        .maybeSingle();
+
+      if (equippedError) throw equippedError;
+
+      let borderUri: string | null = null;
+
+      if (equippedBorder?.border_id) {
+        const { data: border, error: borderError } = await supabase
+          .from("avatar_borders")
+          .select("image_url")
+          .eq("id", equippedBorder.border_id)
+          .maybeSingle();
+
+        if (borderError) throw borderError;
+
+        borderUri = border?.image_url ?? null;
+      }
+
+      setBuyerBorderUri(borderUri);
 
       const completedPurchases = purchases.filter(
         (item) => item.status === "completed",
@@ -178,7 +206,12 @@ export default function Profile() {
         {/* Kad profil */}
         <View style={styles.card}>
           <View style={styles.identity}>
-            <Avatar uri={profile?.avatar_url} name={name} size={72} />
+            <Avatar
+              uri={profile?.avatar_url}
+              name={name}
+              size={72}
+              borderUri={buyerBorderUri}
+            />
             <View style={styles.identityText}>
               <Text style={styles.name} numberOfLines={1}>
                 {name}
@@ -267,6 +300,38 @@ export default function Profile() {
             />
           )}
         </View>
+
+        {/* Buyer Reward Shop */}
+        <Pressable
+          style={styles.rewardShopRow}
+          onPress={() =>
+            router.push({
+              pathname: "/avatar-reward-shop",
+              params: { category: "buyer" },
+            })
+          }
+        >
+          <View style={styles.rewardShopIcon}>
+            <Ionicons
+              name="color-palette-outline"
+              size={23}
+              color={theme.colors.primary}
+            />
+          </View>
+
+          <View style={styles.rewardShopInfo}>
+            <Text style={styles.sectionTitle}>Buyer Reward Shop</Text>
+            <Text style={styles.muted}>
+              Redeem borders using your Buyer Points
+            </Text>
+          </View>
+
+          <Ionicons
+            name="chevron-forward"
+            size={19}
+            color={theme.colors.textMuted}
+          />
+        </Pressable>
 
         {/* My Purchases */}
         <View style={styles.selling}>
@@ -454,5 +519,27 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
     borderWidth: theme.border.width,
     borderColor: theme.colors.border,
+  },
+  rewardShopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    padding: theme.spacing.lg,
+    borderRadius: theme.radius.md,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  rewardShopIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.background,
+  },
+  rewardShopInfo: {
+    flex: 1,
+    gap: 3,
   },
 });

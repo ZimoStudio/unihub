@@ -266,35 +266,6 @@ export default function MyListings() {
 
           <Pressable
             style={styles.managementRow}
-            onPress={() => {
-              if (!userId) return;
-              router.push({
-                pathname: "/seller-profile/[id]",
-                params: { id: userId },
-              });
-            }}
-          >
-            <View style={styles.managementIcon}>
-              <Ionicons
-                name="eye-outline"
-                size={20}
-                color={theme.colors.primary}
-              />
-            </View>
-            <View style={styles.managementInfo}>
-              <Text style={styles.managementTitle}>Preview My Shop</Text>
-              <Text style={styles.managementSubtitle}>
-                View your public shop profile
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={theme.colors.textMuted}
-            />
-          </Pressable>
-          <Pressable
-            style={styles.managementRow}
             onPress={() => router.push("/seller-achievements")}
           >
             <View style={styles.managementIcon}>
@@ -309,6 +280,37 @@ export default function MyListings() {
               <Text style={styles.managementTitle}>My Seller Achievements</Text>
               <Text style={styles.managementSubtitle}>
                 View your points, badges and progress
+              </Text>
+            </View>
+
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={theme.colors.textMuted}
+            />
+          </Pressable>
+
+          <Pressable
+            style={styles.managementRow}
+            onPress={() =>
+              router.push({
+                pathname: "/avatar-reward-shop",
+                params: { category: "seller" },
+              })
+            }
+          >
+            <View style={styles.managementIcon}>
+              <Ionicons
+                name="color-palette-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+            </View>
+
+            <View style={styles.managementInfo}>
+              <Text style={styles.managementTitle}>Seller Reward Shop</Text>
+              <Text style={styles.managementSubtitle}>
+                Redeem avatar borders using Seller Points
               </Text>
             </View>
 

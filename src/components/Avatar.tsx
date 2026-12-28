@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     color: theme.colors.primaryDark,
   },
   borderOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: "100%",
     height: "100%",
     zIndex: 1,

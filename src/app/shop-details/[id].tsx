@@ -89,6 +89,7 @@ export default function ShopDetails() {
 
   const [loading, setLoading] = useState(true);
   const [shop, setShop] = useState<ShopDetailsData | null>(null);
+  const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -111,8 +112,32 @@ export default function ShopDetails() {
 
         if (error) throw error;
 
+        const { data: equippedBorder, error: equippedError } = await supabase
+          .from("user_avatar_border_equipped")
+          .select("border_id")
+          .eq("user_id", data.id)
+          .eq("category", "seller")
+          .maybeSingle();
+
+        if (equippedError) throw equippedError;
+
+        let borderUri: string | null = null;
+
+        if (equippedBorder?.border_id) {
+          const { data: border, error: borderError } = await supabase
+            .from("avatar_borders")
+            .select("image_url")
+            .eq("id", equippedBorder.border_id)
+            .maybeSingle();
+
+          if (borderError) throw borderError;
+
+          borderUri = border?.image_url ?? null;
+        }
+
         if (active) {
           setShop(data as ShopDetailsData);
+          setSellerBorderUri(borderUri);
         }
       } catch (error) {
         if (active) {
@@ -230,6 +255,7 @@ export default function ShopDetails() {
               uri={shop.shop_avatar_url ?? shop.avatar_url}
               name={shop.shop_name ?? shop.full_name}
               size={68}
+              borderUri={sellerBorderUri}
             />
 
             <View style={styles.identityInfo}>
