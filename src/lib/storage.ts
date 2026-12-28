@@ -240,3 +240,11 @@ export async function createCodHandoverProofSignedUrl(
 
   return data.signedUrl;
 }
+
+export async function deleteCodHandoverProof(path: string): Promise<void> {
+  const { error } = await supabase.storage
+    .from(COD_HANDOVER_BUCKET)
+    .remove([path]);
+
+  if (error) throw error;
+}

@@ -629,3 +629,41 @@ export async function saveCodTransactionHandoverProof(
 
   return data as CodTransactionHandoverProof;
 }
+
+export async function replaceCodTransactionHandoverProof(
+  transactionId: string,
+  uploadedBy: string,
+  storagePath: string,
+): Promise<CodTransactionHandoverProof> {
+  const { data, error } = await supabase
+    .from("transaction_handover_proofs")
+    .update({
+      storage_path: storagePath,
+      created_at: new Date().toISOString(),
+    })
+    .eq("transaction_id", transactionId)
+    .eq("uploaded_by", uploadedBy)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+
+  return data as CodTransactionHandoverProof;
+}
+
+export async function deleteCodTransactionHandoverProof(
+  transactionId: string,
+  uploadedBy: string,
+): Promise<string> {
+  const { data, error } = await supabase
+    .from("transaction_handover_proofs")
+    .delete()
+    .eq("transaction_id", transactionId)
+    .eq("uploaded_by", uploadedBy)
+    .select("storage_path")
+    .single();
+
+  if (error) throw error;
+
+  return data.storage_path as string;
+}

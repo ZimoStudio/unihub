@@ -17,9 +17,11 @@ import {
   confirmCodReceipt,
   ConversationListing,
   ConversationSummary,
+  deleteCodTransactionHandoverProof,
   deleteMessage,
   fetchCodOrderRequests,
   fetchCodTransactionHandover,
+  fetchCodTransactionHandoverProof,
   fetchCodTransactionItems,
   fetchCodTransactions,
   fetchConversation,
@@ -28,6 +30,7 @@ import {
   markConversationRead,
   Message,
   rejectCodOrderRequest,
+  replaceCodTransactionHandoverProof,
   saveCodTransactionHandoverProof,
   sendImageMessage,
   sendMessage,
@@ -39,6 +42,7 @@ import {
   createChatImageSignedUrl,
   createCodHandoverProofSignedUrl,
   deleteChatImage,
+  deleteCodHandoverProof,
   uploadChatImage,
   uploadCodHandoverProof,
 } from "@/lib/storage";
@@ -826,15 +830,13 @@ export default function Chat() {
       !me ||
       me !== transaction.seller_id ||
       transaction.status !== "pending" ||
-      transaction.seller_confirmed_at
+      transaction.seller_confirmed_at ||
+      transaction.buyer_confirmed_at
     ) {
       return;
     }
 
-    if (transactionProofs[transaction.id]) {
-      toast.error("Handover proof has already been uploaded.");
-      return;
-    }
+    const existingProof = transactionProofs[transaction.id]?.proof ?? null;
 
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -853,32 +855,118 @@ export default function Chat() {
         quality: 0.8,
       });
 
-      if (result.canceled || !result.assets?.[0]?.uri) {
-        return;
-      }
-
-      const uri = result.assets[0].uri;
+      if (result.canceled || !result.assets?.[0]?.uri) return;
 
       setCodLoading(true);
 
-      const path = await uploadCodHandoverProof(uri, transaction.id, me);
+      let newPath: string | null = null;
+      let replacementSaved = false;
 
       try {
-        await saveCodTransactionHandoverProof(transaction.id, me, path);
+        newPath = await uploadCodHandoverProof(
+          result.assets[0].uri,
+          transaction.id,
+          me,
+        );
+
+        if (existingProof) {
+          await replaceCodTransactionHandoverProof(transaction.id, me, newPath);
+
+          replacementSaved = true;
+
+          // Remove the old image only after the new proof is saved.
+          try {
+            await deleteCodHandoverProof(existingProof.storage_path);
+          } catch (cleanupError) {
+            console.error("Old COD proof cleanup error:", cleanupError);
+          }
+
+          toast.success("Handover proof replaced.");
+        } else {
+          await saveCodTransactionHandoverProof(transaction.id, me, newPath);
+
+          replacementSaved = true;
+          toast.success("Handover proof uploaded.");
+        }
+
+        await refreshCodTransactionProofs(transactions);
       } catch (error) {
-        // Storage image may remain if database registration fails.
-        // Do not silently delete it through a client-side workaround.
+        // Keep the existing proof if replacement failed.
+        if (newPath && !replacementSaved) {
+          try {
+            await deleteCodHandoverProof(newPath);
+          } catch (cleanupError) {
+            console.error("New COD proof cleanup error:", cleanupError);
+          }
+        }
+
         throw error;
       }
-
-      await refreshCodTransactionProofs(transactions);
-
-      toast.success("Handover proof uploaded.");
     } catch (error) {
       toast.error(getAuthErrorMessage(error));
     } finally {
       setCodLoading(false);
     }
+  };
+
+  const onDeleteCodHandoverProof = (transaction: CodTransaction) => {
+    if (
+      isReadOnly ||
+      codLoading ||
+      !me ||
+      me !== transaction.seller_id ||
+      transaction.status !== "pending" ||
+      transaction.seller_confirmed_at ||
+      transaction.buyer_confirmed_at
+    ) {
+      return;
+    }
+
+    const proof = transactionProofs[transaction.id]?.proof;
+
+    if (!proof) return;
+
+    Alert.alert(
+      "Delete Handover Proof?",
+      "This photo will be permanently deleted. You can upload a new photo afterwards.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setCodLoading(true);
+
+            try {
+              const storagePath = await deleteCodTransactionHandoverProof(
+                transaction.id,
+                me,
+              );
+
+              setTransactionProofs((previous) => ({
+                ...previous,
+                [transaction.id]: null,
+              }));
+
+              try {
+                await deleteCodHandoverProof(storagePath);
+              } catch (cleanupError) {
+                console.error("COD proof storage cleanup error:", cleanupError);
+              }
+
+              toast.success("Handover proof deleted.");
+            } catch (error) {
+              toast.error(getAuthErrorMessage(error));
+            } finally {
+              setCodLoading(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const onCancelCodProposal = async (requestId: string) => {
@@ -1437,12 +1525,15 @@ export default function Chat() {
                           const proofEntry = transactionProofs[transaction.id];
                           const hasProof = !!proofEntry;
 
-                          const canConfirm =
-                            transaction.status === "pending" &&
-                            !confirmed &&
-                            (isSeller
-                              ? hasProof
-                              : !!transaction.seller_confirmed_at && hasProof);
+                          const canConfirm = isSeller
+                            ? transaction.status === "pending" &&
+                              !transaction.seller_confirmed_at &&
+                              hasProof
+                            : transaction.status === "pending" &&
+                              !!transaction.seller_confirmed_at &&
+                              !transaction.buyer_confirmed_at &&
+                              hasProof;
+
                           const items = transactionItems[transaction.id] ?? [];
 
                           const transactionTotal = items.reduce(
@@ -1799,6 +1890,100 @@ export default function Chat() {
                                           minute: "2-digit",
                                         })}
                                       </Text>
+
+                                      {isSeller &&
+                                        transaction.status === "pending" &&
+                                        !transaction.seller_confirmed_at &&
+                                        !transaction.buyer_confirmed_at && (
+                                          <View
+                                            style={{
+                                              flexDirection: "row",
+                                              gap: 8,
+                                              marginTop: 4,
+                                            }}
+                                          >
+                                            <Pressable
+                                              style={[
+                                                styles.codButton,
+                                                {
+                                                  flex: 1,
+                                                  opacity: codLoading ? 0.6 : 1,
+                                                },
+                                              ]}
+                                              onPress={() =>
+                                                onPickCodHandoverProof(
+                                                  transaction,
+                                                )
+                                              }
+                                              disabled={
+                                                isReadOnly || codLoading
+                                              }
+                                            >
+                                              {codLoading ? (
+                                                <ActivityIndicator
+                                                  color={theme.colors.white}
+                                                />
+                                              ) : (
+                                                <View
+                                                  style={{
+                                                    flexDirection: "row",
+                                                    alignItems: "center",
+                                                    gap: 6,
+                                                  }}
+                                                >
+                                                  <Ionicons
+                                                    name="camera-outline"
+                                                    size={17}
+                                                    color="#FFFFFF"
+                                                  />
+                                                  <Text
+                                                    style={styles.codButtonText}
+                                                  >
+                                                    Retake Photo
+                                                  </Text>
+                                                </View>
+                                              )}
+                                            </Pressable>
+
+                                            <Pressable
+                                              style={[
+                                                styles.codButton,
+                                                {
+                                                  flex: 1,
+                                                  backgroundColor: "#C0392B",
+                                                  opacity: codLoading ? 0.6 : 1,
+                                                },
+                                              ]}
+                                              onPress={() =>
+                                                onDeleteCodHandoverProof(
+                                                  transaction,
+                                                )
+                                              }
+                                              disabled={
+                                                isReadOnly || codLoading
+                                              }
+                                            >
+                                              <View
+                                                style={{
+                                                  flexDirection: "row",
+                                                  alignItems: "center",
+                                                  gap: 6,
+                                                }}
+                                              >
+                                                <Ionicons
+                                                  name="trash-outline"
+                                                  size={17}
+                                                  color="#FFFFFF"
+                                                />
+                                                <Text
+                                                  style={styles.codButtonText}
+                                                >
+                                                  Delete Photo
+                                                </Text>
+                                              </View>
+                                            </Pressable>
+                                          </View>
+                                        )}
                                     </View>
                                   )}
 
@@ -1836,7 +2021,13 @@ export default function Chat() {
                                 </Text>
                               ) : (
                                 <Pressable
-                                  style={styles.codButton}
+                                  style={[
+                                    styles.codButton,
+                                    {
+                                      opacity:
+                                        !canConfirm || codLoading ? 0.45 : 1,
+                                    },
+                                  ]}
                                   onPress={() => onConfirmCod(transaction)}
                                   disabled={
                                     isReadOnly || codLoading || !canConfirm
