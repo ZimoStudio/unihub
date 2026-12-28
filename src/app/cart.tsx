@@ -330,7 +330,10 @@ export default function Cart() {
   };
 
   const getGroupHandover = (group: Group): CodHandoverInput | null => {
-    const method = handoverMethods[group.sellerId] ?? "seller_delivery";
+    const method =
+      addresses.length === 0
+        ? "meetup"
+        : (handoverMethods[group.sellerId] ?? "seller_delivery");
 
     if (method === "seller_delivery") {
       const selectedAddressId =
@@ -688,7 +691,10 @@ export default function Cart() {
 
                   {selectedGroups.map((group) => {
                     const method =
-                      handoverMethods[group.sellerId] ?? "seller_delivery";
+                      addresses.length === 0
+                        ? "meetup"
+                        : (handoverMethods[group.sellerId] ??
+                          "seller_delivery");
 
                     const selectedAddressId =
                       addressIds[group.sellerId] ??
@@ -703,10 +709,13 @@ export default function Cart() {
 
                         <View style={styles.methodRow}>
                           <Pressable
+                            disabled={addresses.length === 0}
                             style={[
                               styles.methodButton,
                               method === "seller_delivery" &&
                                 styles.methodSelected,
+                              addresses.length === 0 &&
+                                styles.methodButtonDisabled,
                             ]}
                             onPress={() =>
                               setHandoverMethods((current) => ({
@@ -773,13 +782,15 @@ export default function Cart() {
                             {addresses.length === 0 ? (
                               <>
                                 <Text style={styles.handoverHint}>
-                                  You haven't saved any address yet.
+                                  Add a delivery address to enable Seller
+                                  Delivery.
                                 </Text>
+
                                 <Pressable
                                   onPress={() => router.push("/my-address")}
                                 >
                                   <Text style={styles.addressLink}>
-                                    Add address
+                                    + Add delivery address
                                   </Text>
                                 </Pressable>
                               </>
@@ -1179,5 +1190,8 @@ const styles = StyleSheet.create({
   handoverMultiline: {
     minHeight: 76,
     textAlignVertical: "top",
+  },
+  methodButtonDisabled: {
+    opacity: 0.4,
   },
 });
