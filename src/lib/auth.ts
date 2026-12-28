@@ -1,3 +1,7 @@
+import {
+  beginSignupVerificationSession,
+  endSignupVerificationSession,
+} from "@/lib/signup-verification-session";
 import { supabase } from "@/lib/supabase";
 
 export async function signUp(
@@ -12,6 +16,35 @@ export async function signUp(
   });
   if (error) throw error;
   return data;
+}
+
+export async function verifySignupCode(email: string, code: string) {
+  beginSignupVerificationSession();
+
+  try {
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: code.trim(),
+      type: "email",
+    });
+
+    if (error) throw error;
+
+    // OTP verification creates a session. Clear it locally so the user
+    // must manually sign in with their email and password.
+    await supabase.auth.signOut({ scope: "local" });
+  } finally {
+    endSignupVerificationSession();
+  }
+}
+
+export async function resendSignupCode(email: string) {
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: email.trim().toLowerCase(),
+  });
+
+  if (error) throw error;
 }
 
 export async function signIn(email: string, password: string) {

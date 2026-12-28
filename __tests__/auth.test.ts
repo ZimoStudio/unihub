@@ -7,16 +7,19 @@ jest.mock("../src/lib/supabase", () => ({
       resetPasswordForEmail: jest.fn(),
       verifyOtp: jest.fn(),
       updateUser: jest.fn(),
+      resend: jest.fn(),
     },
   },
 }));
 
 import {
-    cancelPasswordRecovery,
-    resetPassword,
-    signIn,
-    signUp,
-    verifyResetCode
+  cancelPasswordRecovery,
+  resendSignupCode,
+  resetPassword,
+  signIn,
+  signUp,
+  verifyResetCode,
+  verifySignupCode,
 } from "../src/lib/auth";
 import { supabase } from "../src/lib/supabase";
 
@@ -39,6 +42,58 @@ describe("UniHub Auth Functions", () => {
       email: "ali@example.com",
       password: "password123",
       options: { data: { full_name: "Ali Student" } },
+    });
+  });
+
+  it("verifies signup using a six-digit email OTP and clears local session", async () => {
+    auth.verifyOtp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: null,
+    });
+
+    auth.signOut.mockResolvedValue({
+      error: null,
+    });
+
+    await verifySignupCode(" ALI@EXAMPLE.COM ", " 123456 ");
+
+    expect(auth.verifyOtp).toHaveBeenCalledWith({
+      email: "ali@example.com",
+      token: "123456",
+      type: "email",
+    });
+
+    expect(auth.signOut).toHaveBeenCalledWith({
+      scope: "local",
+    });
+  });
+
+  it("does not sign out when signup OTP verification fails", async () => {
+    const error = new Error("Invalid OTP");
+
+    auth.verifyOtp.mockResolvedValue({
+      data: { user: null, session: null },
+      error,
+    });
+
+    await expect(verifySignupCode("ali@example.com", "123456")).rejects.toBe(
+      error,
+    );
+
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("resends signup confirmation code", async () => {
+    auth.resend.mockResolvedValue({
+      data: {},
+      error: null,
+    });
+
+    await resendSignupCode(" ALI@EXAMPLE.COM ");
+
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: "signup",
+      email: "ali@example.com",
     });
   });
 

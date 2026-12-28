@@ -1,4 +1,5 @@
 import { registerPushToken } from "@/lib/push-notifications";
+import { shouldSuppressSignupVerificationSession } from "@/lib/signup-verification-session";
 import { supabase } from "@/lib/supabase";
 import { Session } from "@supabase/supabase-js";
 import {
@@ -69,6 +70,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange(
       (event, newSession) => {
+        if (
+          event === "SIGNED_IN" &&
+          shouldSuppressSignupVerificationSession()
+        ) {
+          return;
+        }
+
         if (event === "PASSWORD_RECOVERY") {
           setIsPasswordRecovery(true);
           setRawSession(newSession);

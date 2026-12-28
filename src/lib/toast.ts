@@ -1,11 +1,14 @@
-import { Alert } from "react-native";
 import Toast from "react-native-toast-message";
 
 export const toast = {
   error: (message: string) => {
-    const stack = new Error("toast.error called").stack ?? "Stack unavailable";
-
-    Alert.alert("Toast Diagnostic", `${message}\n\nCall Stack:\n${stack}`);
+    if (__DEV__) {
+      console.error(
+        "[Toast Error]",
+        message,
+        new Error("toast.error called").stack,
+      );
+    }
 
     Toast.show({
       type: "error",
