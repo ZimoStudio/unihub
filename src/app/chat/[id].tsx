@@ -28,6 +28,7 @@ import {
   markConversationRead,
   Message,
   rejectCodOrderRequest,
+  saveCodTransactionHandoverProof,
   sendImageMessage,
   sendMessage,
   submitTransactionReport,
@@ -836,29 +837,31 @@ export default function Chat() {
     }
 
     try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
 
       if (!permission.granted) {
-        toast.error("Please allow photo library access.");
+        Alert.alert(
+          "Camera Permission",
+          "Please allow camera access to capture handover proof.",
+        );
         return;
       }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ["images"],
-        allowsEditing: false,
-        quality: 1,
+        allowsEditing: true,
+        quality: 0.8,
       });
 
-      if (result.canceled || !result.assets?.[0]?.uri) return;
+      if (result.canceled || !result.assets?.[0]?.uri) {
+        return;
+      }
+
+      const uri = result.assets[0].uri;
 
       setCodLoading(true);
 
-      const path = await uploadCodHandoverProof(
-        result.assets[0].uri,
-        transaction.id,
-        me,
-      );
+      const path = await uploadCodHandoverProof(uri, transaction.id, me);
 
       try {
         await saveCodTransactionHandoverProof(transaction.id, me, path);
@@ -1693,6 +1696,111 @@ export default function Chat() {
                                       </View>
                                     );
                                   })()}
+
+                                  {transaction.status === "pending" && (
+                                    <>
+                                      {isSeller &&
+                                        !transaction.seller_confirmed_at &&
+                                        !hasProof && (
+                                          <Pressable
+                                            style={styles.codButton}
+                                            onPress={() =>
+                                              onPickCodHandoverProof(
+                                                transaction,
+                                              )
+                                            }
+                                            disabled={isReadOnly || codLoading}
+                                          >
+                                            {codLoading ? (
+                                              <ActivityIndicator
+                                                color={theme.colors.white}
+                                              />
+                                            ) : (
+                                              <View
+                                                style={{
+                                                  flexDirection: "row",
+                                                  alignItems: "center",
+                                                  gap: 8,
+                                                }}
+                                              >
+                                                <Ionicons
+                                                  name="camera-outline"
+                                                  size={18}
+                                                  color="#FFFFFF"
+                                                />
+                                                <Text
+                                                  style={styles.codButtonText}
+                                                >
+                                                  Upload Handover Proof
+                                                </Text>
+                                              </View>
+                                            )}
+                                          </Pressable>
+                                        )}
+
+                                      {!hasProof && (
+                                        <Text style={styles.codDescription}>
+                                          {isSeller
+                                            ? "Upload a handover photo before confirming delivery."
+                                            : "Waiting for the seller to upload handover proof."}
+                                        </Text>
+                                      )}
+                                    </>
+                                  )}
+
+                                  {proofEntry?.imageUrl && (
+                                    <View style={{ gap: 8, marginTop: 12 }}>
+                                      <View
+                                        style={{
+                                          flexDirection: "row",
+                                          alignItems: "center",
+                                          gap: 6,
+                                        }}
+                                      >
+                                        <Ionicons
+                                          name="shield-checkmark-outline"
+                                          size={18}
+                                          color={theme.colors.primary}
+                                        />
+                                        <Text style={styles.codSectionTitle}>
+                                          Handover Proof
+                                        </Text>
+                                      </View>
+
+                                      <Pressable
+                                        onPress={() =>
+                                          setSelectedImage(proofEntry.imageUrl)
+                                        }
+                                        accessibilityRole="button"
+                                        accessibilityLabel="View handover proof"
+                                      >
+                                        <Image
+                                          source={{ uri: proofEntry.imageUrl }}
+                                          style={{
+                                            width: "100%",
+                                            height: 190,
+                                            borderRadius: 12,
+                                            backgroundColor:
+                                              theme.colors.surface,
+                                          }}
+                                          contentFit="cover"
+                                        />
+                                      </Pressable>
+
+                                      <Text style={styles.codDescription}>
+                                        Uploaded:{" "}
+                                        {new Date(
+                                          proofEntry.proof.created_at,
+                                        ).toLocaleString("en-MY", {
+                                          day: "numeric",
+                                          month: "short",
+                                          year: "numeric",
+                                          hour: "numeric",
+                                          minute: "2-digit",
+                                        })}
+                                      </Text>
+                                    </View>
+                                  )}
 
                                   <Text style={styles.codDescription}>
                                     Seller:{" "}
