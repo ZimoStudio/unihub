@@ -25,7 +25,7 @@ export type BannerSlide = {
 const bannerImages: Record<string, string> = {
   sell: "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=700&q=85",
   verify:
-    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=700&q=85",
+    "https://images.unsplash.com/photo-1560298803-1d998f6b5249?auto=format&fit=crop&w=700&q=85",
   chat: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=700&q=85",
 };
 
