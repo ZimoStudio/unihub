@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FilterChip } from "@/components/FilterChip";
@@ -13,6 +14,7 @@ import {
 import { IconButton } from "@/components/IconButton";
 import { ListingCard, ListingCardSkeleton } from "@/components/ListingCard";
 import { SearchBar } from "@/components/SearchBar";
+import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
@@ -25,6 +27,7 @@ import { saveSearchHistory } from "@/lib/search-history";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -40,6 +43,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type Sheet = "sort" | "price" | "condition" | "location" | null;
 type Row = Listing | { id: string; skeleton: true };
+
+type SellerSearchResult = {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  is_student_verified: boolean;
+  university: string | null;
+  shop_name: string | null;
+  shop_avatar_url: string | null;
+  shop_location: string | null;
+};
 
 const SKELETON_ROWS: Row[] = Array.from({ length: 6 }, (_, i) => ({
   id: `skeleton-${i}`,
@@ -128,6 +142,9 @@ export default function Browse() {
   >([]);
 
   const [items, setItems] = useState<Listing[]>([]);
+  const [sellerResults, setSellerResults] = useState<SellerSearchResult[]>([]);
+  const [sellerLoading, setSellerLoading] = useState(false);
+  const sellerRequestId = useRef(0);
   const [sellerBadges, setSellerBadges] = useState<
     Record<string, SellerBadge[]>
   >({});
@@ -146,10 +163,106 @@ export default function Browse() {
     void saveSearchHistory(keyword);
   };
 
+  const fetchMatchingSellers = useCallback(async (keyword: string) => {
+    const requestId = ++sellerRequestId.current;
+
+    setSellerLoading(true);
+
+    try {
+      const safeKeyword = keyword.replace(/[%_,()]/g, " ").trim();
+
+      if (!safeKeyword) {
+        setSellerResults([]);
+        return;
+      }
+
+      const selectFields =
+        "id, full_name, avatar_url, is_student_verified, university, shop_name, shop_avatar_url, shop_location";
+
+      const [nameResult, shopResult] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select(selectFields)
+          .ilike("full_name", `%${safeKeyword}%`)
+          .limit(30),
+
+        supabase
+          .from("profiles")
+          .select(selectFields)
+          .ilike("shop_name", `%${safeKeyword}%`)
+          .limit(30),
+      ]);
+
+      if (nameResult.error) throw nameResult.error;
+      if (shopResult.error) throw shopResult.error;
+
+      if (requestId !== sellerRequestId.current) return;
+
+      const profiles = [
+        ...(nameResult.data ?? []),
+        ...(shopResult.data ?? []),
+      ] as SellerSearchResult[];
+
+      const uniqueProfiles = Array.from(
+        new Map(profiles.map((profile) => [profile.id, profile])).values(),
+      );
+
+      if (uniqueProfiles.length === 0) {
+        setSellerResults([]);
+        return;
+      }
+
+      const sellerIds = uniqueProfiles.map((profile) => profile.id);
+
+      const { data: activeListings, error: listingError } = await supabase
+        .from("listings")
+        .select("seller_id")
+        .in("seller_id", sellerIds)
+        .eq("status", "active")
+        .is("deleted_at", null);
+
+      if (listingError) throw listingError;
+
+      if (requestId !== sellerRequestId.current) return;
+
+      const activeSellerIds = new Set(
+        (activeListings ?? []).map((listing) => listing.seller_id),
+      );
+
+      setSellerResults(
+        uniqueProfiles.filter((profile) => activeSellerIds.has(profile.id)),
+      );
+    } catch (error) {
+      if (requestId !== sellerRequestId.current) return;
+
+      console.warn("Seller search error:", error);
+      setSellerResults([]);
+    } finally {
+      if (requestId === sellerRequestId.current) {
+        setSellerLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 400);
     return () => clearTimeout(t);
   }, [search]);
+
+  useEffect(() => {
+    if (categoryId || !debounced.trim()) {
+      sellerRequestId.current += 1;
+      setSellerResults([]);
+      setSellerLoading(false);
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      void fetchMatchingSellers(debounced.trim());
+    }, 350);
+
+    return () => clearTimeout(timeout);
+  }, [debounced, categoryId, fetchMatchingSellers]);
 
   useEffect(() => {
     fetchLocationSuggestions()
@@ -318,6 +431,78 @@ export default function Browse() {
         placeholder={`Search in ${title.toLowerCase()}`}
       />
 
+      {/* Seller search results */}
+      {!categoryId && debounced.trim() && (
+        <>
+          {(sellerLoading || sellerResults.length > 0) && (
+            <View style={styles.sellerSection}>
+              <View style={styles.sellerSectionHeader}>
+                <Text style={styles.sectionHeading}>Sellers</Text>
+
+                {sellerLoading && (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.primary}
+                  />
+                )}
+              </View>
+
+              {!sellerLoading &&
+                sellerResults.map((seller) => (
+                  <Pressable
+                    key={seller.id}
+                    style={styles.sellerRow}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/seller-profile/[id]",
+                        params: { id: seller.id },
+                      })
+                    }
+                  >
+                    <Avatar
+                      uri={seller.shop_avatar_url || seller.avatar_url}
+                      name={seller.shop_name || seller.full_name}
+                      size={46}
+                    />
+
+                    <View style={styles.sellerInfo}>
+                      <View style={styles.sellerNameRow}>
+                        <Text style={styles.sellerName} numberOfLines={1}>
+                          {seller.shop_name || seller.full_name || "Seller"}
+                        </Text>
+
+                        {seller.is_student_verified && (
+                          <StudentBadge variant="compact" />
+                        )}
+                      </View>
+
+                      <Text style={styles.sellerSubtitle} numberOfLines={1}>
+                        {seller.shop_name && seller.full_name
+                          ? seller.full_name
+                          : seller.university || "UniHub Seller"}
+                      </Text>
+
+                      {!!seller.shop_location && (
+                        <Text style={styles.sellerLocation} numberOfLines={1}>
+                          {seller.shop_location}
+                        </Text>
+                      )}
+                    </View>
+
+                    <Ionicons
+                      name="chevron-forward"
+                      size={19}
+                      color={theme.colors.textMuted}
+                    />
+                  </Pressable>
+                ))}
+            </View>
+          )}
+        </>
+      )}
+
+      {debounced.trim() && <Text style={styles.sectionHeading}>Products</Text>}
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -405,6 +590,18 @@ export default function Browse() {
         ListEmptyComponent={
           error ? (
             <ErrorState message={error} onRetry={onRetry} />
+          ) : sellerResults.length > 0 ? (
+            <View style={{ paddingVertical: theme.spacing.xl }}>
+              <Text
+                style={{
+                  textAlign: "center",
+                  color: theme.colors.textMuted,
+                  fontFamily: theme.fonts.body,
+                }}
+              >
+                No products found. Explore the sellers above.
+              </Text>
+            </View>
           ) : (
             <EmptyState
               icon="search-outline"
@@ -501,4 +698,59 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
   },
   more: { paddingVertical: theme.spacing.lg },
+  sellerSection: {
+    gap: theme.spacing.sm,
+    paddingTop: theme.spacing.sm,
+  },
+
+  sellerSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  sectionHeading: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.lg,
+    color: theme.colors.text,
+  },
+
+  sellerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.border,
+  },
+
+  sellerInfo: {
+    flex: 1,
+    gap: 3,
+  },
+
+  sellerNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.xs,
+  },
+
+  sellerName: {
+    flexShrink: 1,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+
+  sellerSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+
+  sellerLocation: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
 });
