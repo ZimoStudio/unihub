@@ -135,6 +135,7 @@ export default function ListingDetailScreen() {
     count: 0,
   });
   const [sellerBadges, setSellerBadges] = useState<SellerBadge[]>([]);
+  const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
   const [productRating, setProductRating] = useState({
     average: 0,
     count: 0,
@@ -233,6 +234,56 @@ export default function ListingDetailScreen() {
     }
 
     loadSellerBadges();
+
+    return () => {
+      active = false;
+    };
+  }, [item?.seller_id]);
+
+  // Ambil Seller Border yang sedang digunakan oleh seller.
+  useEffect(() => {
+    const sellerId = item?.seller_id;
+
+    if (!sellerId) {
+      setSellerBorderUri(null);
+      return;
+    }
+
+    let active = true;
+
+    async function loadSellerBorder() {
+      try {
+        const { data: equippedBorder, error: equippedError } = await supabase
+          .from("user_avatar_border_equipped")
+          .select("border_id")
+          .eq("user_id", sellerId)
+          .eq("category", "seller")
+          .maybeSingle();
+
+        if (equippedError) throw equippedError;
+
+        let borderUri: string | null = null;
+
+        if (equippedBorder?.border_id) {
+          const { data: border, error: borderError } = await supabase
+            .from("avatar_borders")
+            .select("image_url")
+            .eq("id", equippedBorder.border_id)
+            .maybeSingle();
+
+          if (borderError) throw borderError;
+
+          borderUri = border?.image_url ?? null;
+        }
+
+        if (active) setSellerBorderUri(borderUri);
+      } catch (error) {
+        console.warn("Failed to load seller border:", error);
+        if (active) setSellerBorderUri(null);
+      }
+    }
+
+    void loadSellerBorder();
 
     return () => {
       active = false;
@@ -690,6 +741,7 @@ export default function ListingDetailScreen() {
               uri={item.seller?.avatar_url}
               name={item.seller?.full_name}
               size={52}
+              borderUri={sellerBorderUri}
             />
 
             <View style={styles.sellerInfo}>

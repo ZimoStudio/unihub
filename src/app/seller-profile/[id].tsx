@@ -98,6 +98,7 @@ export default function SellerProfileScreen() {
   const [openingChat, setOpeningChat] = useState(false);
 
   const [profile, setProfile] = useState<SellerProfile | null>(null);
+  const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
   const [reviews, setReviews] = useState<SellerReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -163,8 +164,32 @@ export default function SellerProfileScreen() {
         if (listingResult.error) throw listingResult.error;
         if (badgeResult.error) throw badgeResult.error;
 
+        const { data: equippedBorder, error: equippedError } = await supabase
+          .from("user_avatar_border_equipped")
+          .select("border_id")
+          .eq("user_id", profileResult.data.id)
+          .eq("category", "seller")
+          .maybeSingle();
+
+        if (equippedError) throw equippedError;
+
+        let borderUri: string | null = null;
+
+        if (equippedBorder?.border_id) {
+          const { data: border, error: borderError } = await supabase
+            .from("avatar_borders")
+            .select("image_url")
+            .eq("id", equippedBorder.border_id)
+            .maybeSingle();
+
+          if (borderError) throw borderError;
+
+          borderUri = border?.image_url ?? null;
+        }
+
         if (active) {
           setProfile(profileResult.data as SellerProfile);
+          setSellerBorderUri(borderUri);
           setReviews(reviewResult);
           setListings((listingResult.data ?? []) as unknown as SellerListing[]);
 
@@ -420,6 +445,7 @@ export default function SellerProfileScreen() {
               uri={profile.shop_avatar_url ?? profile.avatar_url}
               name={profile.shop_name ?? profile.full_name}
               size={76}
+              borderUri={sellerBorderUri}
             />
 
             <View style={styles.shopIdentityInfo}>

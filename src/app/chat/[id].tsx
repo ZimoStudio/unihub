@@ -258,6 +258,7 @@ export default function Chat() {
   const me = session?.user.id;
 
   const [conv, setConv] = useState<ConversationSummary | null>(null);
+  const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -426,6 +427,40 @@ export default function Chat() {
         setConv(c);
         setMessages(hydrated);
         setConversationListings(listings);
+
+        setConv(c);
+        setMessages(hydrated);
+        setConversationListings(listings);
+
+        let borderUri: string | null = null;
+
+        // Only show the seller border when the current user is the buyer.
+        if (me === c.buyer_id) {
+          const { data: equippedBorder, error: equippedError } = await supabase
+            .from("user_avatar_border_equipped")
+            .select("border_id")
+            .eq("user_id", c.seller_id)
+            .eq("category", "seller")
+            .maybeSingle();
+
+          if (equippedError) throw equippedError;
+
+          if (equippedBorder?.border_id) {
+            const { data: border, error: borderError } = await supabase
+              .from("avatar_borders")
+              .select("image_url")
+              .eq("id", equippedBorder.border_id)
+              .maybeSingle();
+
+            if (borderError) throw borderError;
+
+            borderUri = border?.image_url ?? null;
+          }
+        }
+
+        if (!active) return;
+
+        setSellerBorderUri(borderUri);
 
         const [cod, requests] = await Promise.all([
           fetchCodTransactions(id),
@@ -986,7 +1021,12 @@ export default function Chat() {
       <View style={styles.header}>
         <IconButton icon="arrow-back" label="Go back" onPress={goBack} />
 
-        <Avatar uri={other?.avatar_url} name={other?.full_name} size={40} />
+        <Avatar
+          uri={other?.avatar_url}
+          name={other?.full_name}
+          size={40}
+          borderUri={sellerBorderUri}
+        />
 
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={1}>
