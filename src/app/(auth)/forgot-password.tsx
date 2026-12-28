@@ -1,3 +1,4 @@
+import { AuthHeader } from "@/components/AuthHeader";
 import { Button } from "@/components/Button";
 import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
@@ -29,15 +30,6 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 type Step = "email" | "code" | "password";
 
-function Heading({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <>
-      <Text style={styles.heading}>{title}</Text>
-      {!!hint && <Text style={styles.hint}>{hint}</Text>}
-    </>
-  );
-}
-
 function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   const {
     control,
@@ -58,34 +50,38 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   };
 
   return (
-    <>
-      <Heading
+    <View style={styles.step}>
+      <AuthHeader
         title="Forgot your password?"
-        hint="Enter your account email. If it exists, we'll send you a code."
+        subtitle="No worries. Enter your account email and we'll send you a reset code."
       />
-      <Controller
-        control={control}
-        name="email"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Email"
-            placeholder="nama@email.com"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.email?.message}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-          />
-        )}
-      />
-      <Button
-        title="Send code"
-        onPress={handleSubmit(onSubmit)}
-        loading={isSubmitting}
-      />
-    </>
+
+      <View style={styles.form}>
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Email"
+              placeholder="nama@email.com"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.email?.message}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+            />
+          )}
+        />
+
+        <Button
+          title="Send reset code"
+          onPress={handleSubmit(onSubmit)}
+          loading={isSubmitting}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -116,7 +112,6 @@ function CodeStep({
     if (cooldown <= 0) return;
 
     const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
-
     return () => clearTimeout(timer);
   }, [cooldown]);
 
@@ -141,66 +136,87 @@ function CodeStep({
   };
 
   return (
-    <>
-      <Heading
-        title="Enter the code"
-        hint={`We've sent a 6-digit verification code to ${email}`}
+    <View style={styles.step}>
+      <AuthHeader
+        title="Check your email"
+        subtitle="Enter the 6-digit reset code we've sent to your email."
       />
 
-      <Controller
-        control={control}
-        name="code"
-        render={({ field: { onChange } }) => (
-          <View style={styles.otpContainer}>
-            <Pressable
-              style={styles.otpBoxes}
-              onPress={() => inputRef.current?.focus()}
-            >
-              {Array.from({ length: 6 }).map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.otpBox,
-                    index === code.length && styles.otpBoxActive,
-                    code[index] && styles.otpBoxFilled,
-                  ]}
-                >
-                  <Text style={styles.otpDigit}>{code[index] || ""}</Text>
-                </View>
-              ))}
-            </Pressable>
+      <View style={styles.emailCard}>
+        <View style={styles.emailIcon}>
+          <Text style={styles.emailIconText}>@</Text>
+        </View>
+        <View style={styles.emailTextWrap}>
+          <Text style={styles.emailLabel}>Reset code sent to</Text>
+          <Text style={styles.emailValue}>{email}</Text>
+        </View>
+      </View>
 
-            <TextInput
-              ref={inputRef}
-              value={code}
-              onChangeText={(value) => {
-                onChange(value.replace(/\D/g, "").slice(0, 6));
-              }}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              style={styles.otpHiddenInput}
-              caretHidden
-              autoFocus
-            />
-          </View>
-        )}
-      />
+      <View style={styles.form}>
+        <Controller
+          control={control}
+          name="code"
+          render={({ field: { onChange } }) => (
+            <View style={styles.otpWrap}>
+              <Text style={styles.fieldLabel}>Verification code</Text>
 
-      <Button
-        title="Verify code"
-        onPress={handleSubmit(onSubmit)}
-        loading={isSubmitting}
-        disabled={code.length !== 6}
-      />
+              <Pressable
+                style={styles.otpBoxes}
+                onPress={() => inputRef.current?.focus()}
+              >
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <View
+                    key={index}
+                    style={[
+                      styles.otpBox,
+                      index === code.length && styles.otpBoxActive,
+                      !!code[index] && styles.otpBoxFilled,
+                    ]}
+                  >
+                    <Text style={styles.otpDigit}>{code[index] || ""}</Text>
+                  </View>
+                ))}
+              </Pressable>
 
-      <Pressable onPress={resend} disabled={cooldown > 0} hitSlop={8}>
-        <Text style={[styles.link, cooldown > 0 && { opacity: 0.4 }]}>
-          {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-        </Text>
-      </Pressable>
-    </>
+              <TextInput
+                ref={inputRef}
+                value={code}
+                onChangeText={(value) => {
+                  onChange(value.replace(/\D/g, "").slice(0, 6));
+                }}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                textContentType="oneTimeCode"
+                maxLength={6}
+                style={styles.hiddenInput}
+                caretHidden
+                autoFocus
+              />
+            </View>
+          )}
+        />
+
+        <Button
+          title="Verify code"
+          onPress={handleSubmit(onSubmit)}
+          loading={isSubmitting}
+          disabled={code.length !== 6}
+        />
+
+        <Pressable
+          onPress={resend}
+          disabled={cooldown > 0}
+          hitSlop={8}
+          style={styles.resend}
+        >
+          <Text
+            style={[styles.resendText, cooldown > 0 && styles.resendDisabled]}
+          >
+            {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -226,46 +242,56 @@ function PasswordStep({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <>
-      <Heading title="Set a new password" />
-      <Controller
-        control={control}
-        name="password"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="New password"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.password?.message}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="new-password"
-          />
-        )}
+    <View style={styles.step}>
+      <AuthHeader
+        title="Create new password"
+        subtitle="Choose a strong password to keep your UniHub account secure."
       />
-      <Controller
-        control={control}
-        name="confirmPassword"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <TextField
-            label="Confirm password"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            error={errors.confirmPassword?.message}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="new-password"
-          />
-        )}
-      />
-      <Button
-        title="Save password"
-        onPress={handleSubmit(onSubmit)}
-        loading={isSubmitting}
-      />
-    </>
+
+      <View style={styles.form}>
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="New password"
+              placeholder="Enter your new password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.password?.message}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="new-password"
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="confirmPassword"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <TextField
+              label="Confirm password"
+              placeholder="Re-enter your new password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.confirmPassword?.message}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="new-password"
+            />
+          )}
+        />
+
+        <Button
+          title="Save new password"
+          onPress={handleSubmit(onSubmit)}
+          loading={isSubmitting}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -275,21 +301,21 @@ export default function ForgotPassword() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
 
-  // Rujukan terkini supaya pembersihan semasa unmount nampak keadaan sebenar
   const recoveryRef = useRef(isPasswordRecovery);
+
   useEffect(() => {
     recoveryRef.current = isPasswordRecovery;
   }, [isPasswordRecovery]);
 
-  // Sebarang cara keluar (butang Back sistem, gesel, butang skrin) menamatkan recovery
   useEffect(() => {
     return () => {
       if (recoveryRef.current) void cancelPasswordRecovery();
     };
   }, []);
 
-  const goToLogin = () =>
+  const goToLogin = () => {
     router.canGoBack() ? router.back() : router.replace("/login");
+  };
 
   const handleBack = async () => {
     if (isPasswordRecovery) await cancelPasswordRecovery();
@@ -298,58 +324,93 @@ export default function ForgotPassword() {
 
   return (
     <Screen>
-      <IconButton
-        icon="arrow-back"
-        label="Back to login"
-        onPress={handleBack}
-      />
-
-      {step === "email" && (
-        <EmailStep
-          onSent={(e) => {
-            setEmail(e);
-            setStep("code");
-          }}
+      <View style={styles.container}>
+        <IconButton
+          icon="arrow-back"
+          label="Back to login"
+          onPress={handleBack}
         />
-      )}
-      {step === "code" && (
-        <CodeStep email={email} onVerified={() => setStep("password")} />
-      )}
-      {step === "password" && <PasswordStep onDone={goToLogin} />}
+
+        {step === "email" && (
+          <EmailStep
+            onSent={(value) => {
+              setEmail(value);
+              setStep("code");
+            }}
+          />
+        )}
+
+        {step === "code" && (
+          <CodeStep email={email} onVerified={() => setStep("password")} />
+        )}
+
+        {step === "password" && <PasswordStep onDone={goToLogin} />}
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  heading: {
+  container: {
+    width: "100%",
+    gap: 24,
+    paddingVertical: 8,
+  },
+  step: {
+    width: "100%",
+    gap: 32,
+  },
+  form: {
+    gap: 20,
+  },
+  emailCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  emailIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emailIconText: {
     fontFamily: theme.fonts.display,
-    fontSize: theme.font.xxl,
-    lineHeight: 34,
-    color: theme.colors.text,
-  },
-  hint: {
-    fontFamily: theme.fonts.body,
-    fontSize: theme.font.sm,
-    color: theme.colors.textMuted,
-  },
-  link: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: theme.font.sm,
+    fontSize: 22,
     color: theme.colors.primary,
   },
-
-  otpContainer: {
-    width: "100%",
-    position: "relative",
-    marginVertical: 24,
+  emailTextWrap: {
+    flex: 1,
+    gap: 3,
   },
-
+  emailLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+  emailValue: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
+  otpWrap: {
+    gap: 12,
+  },
+  fieldLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.text,
+  },
   otpBoxes: {
     flexDirection: "row",
     justifyContent: "center",
     gap: 8,
   },
-
   otpBox: {
     flex: 1,
     height: 58,
@@ -361,27 +422,34 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   otpBoxActive: {
     borderWidth: 2,
     borderColor: theme.colors.primary,
   },
-
   otpBoxFilled: {
     backgroundColor: theme.colors.surface,
   },
-
   otpDigit: {
     fontFamily: theme.fonts.display,
     fontSize: 24,
     color: theme.colors.text,
   },
-
-  otpHiddenInput: {
+  hiddenInput: {
     position: "absolute",
-    width: "100%",
-    height: 58,
-    opacity: 0.01,
-    color: "transparent",
+    width: 1,
+    height: 1,
+    opacity: 0,
+  },
+  resend: {
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  resendText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.sm,
+    color: theme.colors.primary,
+  },
+  resendDisabled: {
+    opacity: 0.4,
   },
 });

@@ -1,15 +1,27 @@
-import { Logo } from "@/components/Logo";
 import { theme } from "@/constants/appTheme";
+import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
-type Props = { title: string; subtitle?: string };
+type Props = {
+  title: string;
+  subtitle?: string;
+};
 
 export function AuthHeader({ title, subtitle }: Props) {
   return (
-    <View style={styles.wrap}>
-      <Logo size={40} />
-      <View style={styles.text}>
-        <Text style={styles.title}>{title}</Text>
+    <View style={styles.container}>
+      <View style={styles.logo}>
+        <View style={styles.logoIcon}>
+          <Ionicons name="bag-handle" size={23} color="#FFFFFF" />
+        </View>
+        <Text style={styles.logoText}>UniHub</Text>
+      </View>
+
+      <View style={styles.welcome}>
+        <Text style={styles.title}>
+          {title}
+          <Text style={styles.titleAccent}>.</Text>
+        </Text>
         {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
     </View>
@@ -17,17 +29,46 @@ export function AuthHeader({ title, subtitle }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: theme.spacing.xl, marginBottom: theme.spacing.md },
-  text: { gap: theme.spacing.xs },
+  container: {
+    width: "100%",
+    gap: 32,
+  },
+  logo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  logoIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: theme.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 23,
+    color: theme.colors.text,
+    letterSpacing: -0.7,
+  },
+  welcome: {
+    gap: 9,
+  },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: theme.font.xxl,
-    lineHeight: 34,
+    fontSize: 36,
+    lineHeight: 43,
+    letterSpacing: -1.2,
     color: theme.colors.text,
+  },
+  titleAccent: {
+    color: theme.colors.primary,
   },
   subtitle: {
     fontFamily: theme.fonts.body,
-    fontSize: theme.font.md,
+    fontSize: 15,
+    lineHeight: 22,
     color: theme.colors.textMuted,
   },
 });
