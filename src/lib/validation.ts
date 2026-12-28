@@ -63,6 +63,7 @@ export const profileSchema = z.object({
     .trim()
     .min(2, "Full name is required")
     .max(60, "Name is too long"),
+
   phone: z
     .string()
     .trim()
@@ -70,6 +71,11 @@ export const profileSchema = z.object({
       (v) => v === "" || /^(\+?60|0)1\d{8,9}$/.test(v.replace(/[\s-]/g, "")),
       "Enter a valid Malaysian mobile number (e.g. 012-345 6789)",
     ),
+
+  aboutMe: z
+    .string()
+    .trim()
+    .max(300, "About Me must be 300 characters or fewer"),
 });
 
 export type ProfileFormValues = z.infer<typeof profileSchema>;

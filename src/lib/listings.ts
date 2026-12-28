@@ -129,6 +129,7 @@ export type MyProfile = {
   university: string | null;
   is_student_verified: boolean;
   created_at: string;
+  about_me: string | null;
 };
 
 export type MyListing = {
@@ -144,7 +145,7 @@ export type MyListing = {
 };
 
 export async function fetchMyProfile(): Promise<MyProfile> {
-  const { data, error } = await supabase.rpc("get_my_profile").single();
+  const { data, error } = await supabase.rpc("get_my_profile_v2").single();
   if (error) throw error;
   return data as MyProfile;
 }
@@ -221,12 +222,18 @@ export async function deleteListing(id: string) {
 
 export async function updateMyProfile(
   userId: string,
-  input: { full_name: string; phone: string | null; avatar_url?: string },
+  input: {
+    full_name: string;
+    phone: string | null;
+    about_me: string | null;
+    avatar_url?: string;
+  },
 ) {
   const { error } = await supabase
     .from("profiles")
     .update(input)
     .eq("id", userId);
+
   if (error) throw error;
 }
 

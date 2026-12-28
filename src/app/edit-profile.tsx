@@ -28,6 +28,8 @@ export default function EditProfile() {
   const [name, setName] = useState("");
   const [currentAvatar, setCurrentAvatar] = useState<string | null>(null);
   const [newAvatarUri, setNewAvatarUri] = useState<string | null>(null);
+  const [studentEmail, setStudentEmail] = useState<string | null>(null);
+  const [university, setUniversity] = useState<string | null>(null);
 
   const {
     control,
@@ -36,15 +38,26 @@ export default function EditProfile() {
     formState: { errors, isSubmitting },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { fullName: "", phone: "" },
+    defaultValues: {
+      fullName: "",
+      phone: "",
+      aboutMe: "",
+    },
   });
 
   useEffect(() => {
     fetchMyProfile()
       .then((p) => {
-        reset({ fullName: p.full_name ?? "", phone: p.phone ?? "" });
+        reset({
+          fullName: p.full_name ?? "",
+          phone: p.phone ?? "",
+          aboutMe: p.about_me ?? "",
+        });
+
         setCurrentAvatar(p.avatar_url);
         setName(p.full_name ?? "");
+        setStudentEmail(p.student_email);
+        setUniversity(p.university);
       })
       .catch((e) => {
         toast.error(getAuthErrorMessage(e));
@@ -78,6 +91,7 @@ export default function EditProfile() {
       await updateMyProfile(userId, {
         full_name: values.fullName,
         phone: phone || null,
+        about_me: values.aboutMe.trim() || null,
         ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       });
 
@@ -177,10 +191,49 @@ export default function EditProfile() {
         )}
       />
 
-      <Text style={styles.note}>
-        Your phone number is private. It is only shown to others if you choose
-        to share it later.
-      </Text>
+      <Controller
+        control={control}
+        name="aboutMe"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <View style={{ gap: theme.spacing.xs }}>
+            <TextField
+              editable={!isReadOnly}
+              label="About Me"
+              placeholder="Tell others a little about yourself..."
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.aboutMe?.message}
+              multiline
+              numberOfLines={4}
+              maxLength={300}
+              textAlignVertical="top"
+            />
+
+            <Text style={[styles.note, { textAlign: "right" }]}>
+              {value.length}/300
+            </Text>
+          </View>
+        )}
+      />
+
+      <View style={styles.readOnlySection}>
+        <Text style={styles.sectionTitle}>Student information</Text>
+
+        <View style={styles.infoField}>
+          <Text style={styles.infoLabel}>Student email</Text>
+          <Text style={styles.infoValue}>{studentEmail || "Not verified"}</Text>
+        </View>
+
+        <View style={styles.infoField}>
+          <Text style={styles.infoLabel}>University</Text>
+          <Text style={styles.infoValue}>{university || "Not verified"}</Text>
+        </View>
+
+        <Text style={styles.note}>
+          Verified student information cannot be changed here.
+        </Text>
+      </View>
 
       {!isReadOnly ? (
         <Button
@@ -224,5 +277,35 @@ const styles = StyleSheet.create({
     fontSize: theme.font.xs,
     lineHeight: 17,
     color: theme.colors.textMuted,
+  },
+  readOnlySection: {
+    gap: theme.spacing.md,
+  },
+
+  sectionTitle: {
+    fontFamily: theme.fonts.heading,
+    fontSize: theme.font.lg,
+    color: theme.colors.text,
+  },
+
+  infoField: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: theme.border.width,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.md,
+    gap: theme.spacing.xs,
+  },
+
+  infoLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.xs,
+    color: theme.colors.textMuted,
+  },
+
+  infoValue: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
   },
 });
