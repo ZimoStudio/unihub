@@ -277,7 +277,12 @@ export default function Chat() {
   >({});
 
   const [codModalVisible, setCodModalVisible] = useState(false);
+  const [selectedCompletedTransaction, setSelectedCompletedTransaction] =
+    useState<CodTransaction | null>(null);
   const codSheetTranslateY = useSharedValue(0);
+
+  const [hasUnreadCodNotifications, setHasUnreadCodNotifications] =
+    useState(false);
 
   const closeCodModal = () => {
     codSheetTranslateY.value = 0;
@@ -323,9 +328,79 @@ export default function Chat() {
 
   const messagesRef = useRef(messages);
 
+  const refreshCodTransactionsRef = useRef<() => Promise<void>>(async () => {});
+
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    if (!me) return;
+
+    let active = true;
+
+    const refreshUnreadCodNotifications = async () => {
+      const { count, error } = await supabase
+        .from("cod_notifications")
+        .select("id", { count: "exact", head: true })
+        .is("read_at", null);
+
+      if (error) {
+        console.error("COD notification badge error:", error);
+        return;
+      }
+
+      if (active) {
+        setHasUnreadCodNotifications((count ?? 0) > 0);
+      }
+    };
+
+    void refreshUnreadCodNotifications();
+
+    const channel = supabase
+      .channel(`cod-notifications-${me}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "cod_notifications",
+          filter: `user_id=eq.${me}`,
+        },
+        () => {
+          if (active) {
+            void refreshUnreadCodNotifications();
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [me]);
+
+  const openCodReceipt = async () => {
+    codSheetTranslateY.value = 0;
+    setCodModalVisible(true);
+
+    if (!me || !hasUnreadCodNotifications) return;
+
+    const { error } = await supabase
+      .from("cod_notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", me)
+      .is("read_at", null);
+
+    if (error) {
+      console.error("Mark COD notifications as read error:", error);
+      toast.error("Unable to update receipt notifications.");
+      return;
+    }
+
+    setHasUnreadCodNotifications(false);
+  };
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/inbox");
@@ -463,7 +538,7 @@ export default function Chat() {
     };
   }, [id]);
 
-  // Realtime messages.
+  // Realtime messages
   useEffect(() => {
     if (!id) return;
 
@@ -521,6 +596,22 @@ export default function Chat() {
                 : item,
             ),
           );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "transactions",
+          filter: `conversation_id=eq.${id}`,
+        },
+        () => {
+          if (!active) return;
+
+          void refreshCodTransactionsRef.current().catch((error) => {
+            console.error("COD Realtime refresh error:", error);
+          });
         },
       )
       .subscribe();
@@ -655,6 +746,8 @@ export default function Chat() {
 
     setTransactionHandovers(Object.fromEntries(handoverResults));
   };
+
+  refreshCodTransactionsRef.current = refreshCodTransactions;
 
   const onCancelCodProposal = async (requestId: string) => {
     if (isReadOnly || codLoading) return;
@@ -872,10 +965,18 @@ export default function Chat() {
     (transaction) => transaction.status !== "completed",
   );
 
+  const completedTransactions = transactions.filter(
+    (transaction) => transaction.status === "completed",
+  );
+
   const transactionGroups = [
     {
       title: "Active Transactions",
       items: activeTransactions,
+    },
+    {
+      title: "Completed Transactions",
+      items: completedTransactions,
     },
   ].filter((group) => group.items.length > 0);
 
@@ -894,21 +995,24 @@ export default function Chat() {
           {other?.is_student_verified && <StudentBadge />}
         </View>
 
-        <Pressable
-          style={styles.headerAction}
-          onPress={() => {
-            codSheetTranslateY.value = 0;
-            setCodModalVisible(true);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Open COD proposals and transactions"
-        >
-          <Ionicons
-            name="receipt-outline"
-            size={23}
-            color={theme.colors.primary}
-          />
-        </Pressable>
+        <View style={styles.receiptButtonWrapper}>
+          <Pressable
+            style={styles.headerAction}
+            onPress={openCodReceipt}
+            accessibilityRole="button"
+            accessibilityLabel="Open COD proposals and transactions"
+          >
+            <Ionicons
+              name="receipt-outline"
+              size={23}
+              color={theme.colors.primary}
+            />
+
+            {hasUnreadCodNotifications && (
+              <View style={styles.receiptNotificationDot} />
+            )}
+          </Pressable>
+        </View>
 
         <SafetyMenu
           targetAvatarUrl={other?.avatar_url}
@@ -1208,9 +1312,35 @@ export default function Chat() {
                               key={transaction.id}
                               style={styles.codTransaction}
                             >
-                              <Text style={styles.codSectionTitle}>
-                                Purchase #{index + 1}
-                              </Text>
+                              {transaction.status === "completed" ? (
+                                <Pressable
+                                  style={styles.completedTransactionHeader}
+                                  onPress={() =>
+                                    setSelectedCompletedTransaction(transaction)
+                                  }
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`View details for completed purchase ${index + 1}`}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={styles.codSectionTitle}>
+                                      Purchase #{index + 1}
+                                    </Text>
+                                    <Text style={styles.codDescription}>
+                                      View transaction details
+                                    </Text>
+                                  </View>
+
+                                  <Ionicons
+                                    name="chevron-forward"
+                                    size={20}
+                                    color={theme.colors.primary}
+                                  />
+                                </Pressable>
+                              ) : (
+                                <Text style={styles.codSectionTitle}>
+                                  Purchase #{index + 1}
+                                </Text>
+                              )}
 
                               <Text style={styles.codDescription}>
                                 {new Date(
@@ -1653,6 +1783,241 @@ export default function Chat() {
           onClose={() => setSelectedImage(null)}
         />
       )}
+
+      <Modal
+        visible={!!selectedCompletedTransaction}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedCompletedTransaction(null)}
+      >
+        <View style={styles.reportOverlay}>
+          <View style={styles.completedDetailCard}>
+            <View style={styles.reportHeader}>
+              <Text style={styles.reportTitle}>Transaction Details</Text>
+
+              <Pressable
+                onPress={() => setSelectedCompletedTransaction(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Close transaction details"
+              >
+                <Ionicons name="close" size={24} color={theme.colors.text} />
+              </Pressable>
+            </View>
+
+            {selectedCompletedTransaction &&
+              (() => {
+                const transaction = selectedCompletedTransaction;
+                const items = transactionItems[transaction.id] ?? [];
+                const handover = transactionHandovers[transaction.id];
+
+                const total = items.reduce(
+                  (sum, item) => sum + item.quantity * Number(item.unit_price),
+                  0,
+                );
+
+                const formatDate = (value: string | null) =>
+                  value
+                    ? new Date(value).toLocaleString("en-MY", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : "Not available";
+
+                return (
+                  <ScrollView
+                    style={{ flexGrow: 0 }}
+                    contentContainerStyle={{ gap: 16, paddingBottom: 12 }}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    <View style={styles.completedDetailStatus}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={25}
+                        color={theme.colors.primary}
+                      />
+                      <Text style={styles.codCompleted}>
+                        Transaction Completed
+                      </Text>
+                    </View>
+
+                    <View style={styles.completedDetailSection}>
+                      <Text style={styles.codSectionTitle}>
+                        Purchased Items
+                      </Text>
+
+                      {items.length > 0 ? (
+                        <>
+                          {items.map((item) => (
+                            <View
+                              key={item.id}
+                              style={styles.codTransactionProduct}
+                            >
+                              {item.image_url ? (
+                                <Image
+                                  source={{ uri: item.image_url }}
+                                  style={styles.codTransactionProductImage}
+                                  contentFit="cover"
+                                />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.codTransactionProductImage,
+                                    styles.codTransactionProductImageEmpty,
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="image-outline"
+                                    size={22}
+                                    color={theme.colors.disabled}
+                                  />
+                                </View>
+                              )}
+
+                              <View style={styles.codTransactionProductInfo}>
+                                <Text style={styles.codItemTitle}>
+                                  {item.listing_title}
+                                </Text>
+                                <Text style={styles.codDescription}>
+                                  Qty: {item.quantity} × RM{" "}
+                                  {Number(item.unit_price).toFixed(2)}
+                                </Text>
+                              </View>
+
+                              <Text style={styles.codProposalLineTotal}>
+                                RM{" "}
+                                {(
+                                  item.quantity * Number(item.unit_price)
+                                ).toFixed(2)}
+                              </Text>
+                            </View>
+                          ))}
+
+                          <View style={styles.codTotal}>
+                            <Text style={styles.codTotalLabel}>
+                              Grand Total
+                            </Text>
+                            <Text style={styles.codTotalValue}>
+                              RM {total.toFixed(2)}
+                            </Text>
+                          </View>
+                        </>
+                      ) : (
+                        <Text style={styles.codDescription}>
+                          {transaction.listing?.title ?? "Listing unavailable"}
+                          {"\n"}
+                          Quantity: {transaction.quantity}
+                        </Text>
+                      )}
+                    </View>
+
+                    <View style={styles.completedDetailSection}>
+                      <Text style={styles.codSectionTitle}>
+                        Handover Information
+                      </Text>
+
+                      {handover ? (
+                        <>
+                          <Text style={styles.codHandoverLabel}>
+                            Handover Method
+                          </Text>
+                          <Text style={styles.codHandoverValue}>
+                            {handover.handover_method === "seller_delivery"
+                              ? "Seller Delivery"
+                              : "Meet-up"}
+                          </Text>
+
+                          {handover.handover_method === "seller_delivery" ? (
+                            [
+                              ["Recipient", handover.recipient_name],
+                              ["Phone", handover.phone],
+                              ["Campus", handover.campus],
+                              ["Block", handover.block],
+                              ["Room", handover.room],
+                              [
+                                "Instructions",
+                                handover.additional_instructions,
+                              ],
+                            ].map(([label, value]) =>
+                              value ? (
+                                <View key={label} style={{ gap: 3 }}>
+                                  <Text style={styles.codHandoverLabel}>
+                                    {label}
+                                  </Text>
+                                  <Text style={styles.codHandoverValue}>
+                                    {value}
+                                  </Text>
+                                </View>
+                              ) : null,
+                            )
+                          ) : (
+                            <>
+                              <Text style={styles.codHandoverLabel}>
+                                Meet-up Location
+                              </Text>
+                              <Text style={styles.codHandoverValue}>
+                                {handover.meetup_location || "Not specified"}
+                              </Text>
+
+                              {handover.meetup_instructions ? (
+                                <>
+                                  <Text style={styles.codHandoverLabel}>
+                                    Instructions
+                                  </Text>
+                                  <Text style={styles.codHandoverValue}>
+                                    {handover.meetup_instructions}
+                                  </Text>
+                                </>
+                              ) : null}
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <Text style={styles.codDescription}>
+                          Handover information unavailable.
+                        </Text>
+                      )}
+                    </View>
+
+                    <View style={styles.completedDetailSection}>
+                      <Text style={styles.codSectionTitle}>Confirmation</Text>
+
+                      <Text style={styles.codDescription}>
+                        Seller:{" "}
+                        {transaction.seller_confirmed_at
+                          ? `Confirmed · ${formatDate(transaction.seller_confirmed_at)}`
+                          : "Waiting"}
+                      </Text>
+
+                      <Text style={styles.codDescription}>
+                        Buyer:{" "}
+                        {transaction.buyer_confirmed_at
+                          ? `Confirmed · ${formatDate(transaction.buyer_confirmed_at)}`
+                          : "Waiting"}
+                      </Text>
+                    </View>
+
+                    <View style={styles.completedDetailSection}>
+                      <Text style={styles.codSectionTitle}>
+                        Transaction Date
+                      </Text>
+
+                      <Text style={styles.codDescription}>
+                        Created: {formatDate(transaction.created_at)}
+                      </Text>
+
+                      <Text style={styles.codDescription}>
+                        Completed: {formatDate(transaction.completed_at)}
+                      </Text>
+                    </View>
+                  </ScrollView>
+                );
+              })()}
+          </View>
+        </View>
+      </Modal>
 
       {/* Transaction report modal */}
       <Modal
@@ -2347,5 +2712,47 @@ const styles = StyleSheet.create({
     width: "100%",
     alignItems: "center",
     paddingVertical: 8,
+  },
+  receiptButtonWrapper: {
+    position: "relative",
+  },
+  receiptNotificationDot: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: "#E53935",
+    borderWidth: 1.5,
+    borderColor: theme.colors.background,
+  },
+  completedTransactionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 8,
+    gap: 10,
+  },
+
+  completedDetailCard: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    padding: 20,
+    gap: 16,
+    maxHeight: "85%",
+  },
+
+  completedDetailStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  completedDetailSection: {
+    gap: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
 });
