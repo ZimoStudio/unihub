@@ -11,6 +11,7 @@ import {
   CodOrderRequest,
   CodTransaction,
   CodTransactionHandover,
+  CodTransactionHandoverProof,
   CodTransactionItem,
   confirmCodHandover,
   confirmCodReceipt,
@@ -35,8 +36,10 @@ import {
 import { getAuthErrorMessage } from "@/lib/errors";
 import {
   createChatImageSignedUrl,
+  createCodHandoverProofSignedUrl,
   deleteChatImage,
   uploadChatImage,
+  uploadCodHandoverProof,
 } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
@@ -276,8 +279,13 @@ export default function Chat() {
   const [transactionHandovers, setTransactionHandovers] = useState<
     Record<string, CodTransactionHandover | null>
   >({});
-
   const [codModalVisible, setCodModalVisible] = useState(false);
+  const [transactionProofs, setTransactionProofs] = useState<
+    Record<
+      string,
+      { proof: CodTransactionHandoverProof; imageUrl: string } | null
+    >
+  >({});
   const [selectedCompletedTransaction, setSelectedCompletedTransaction] =
     useState<CodTransaction | null>(null);
   const codSheetTranslateY = useSharedValue(0);
@@ -331,6 +339,30 @@ export default function Chat() {
 
   const refreshCodTransactionsRef = useRef<() => Promise<void>>(async () => {});
 
+  const refreshCodTransactionProofs = async (cod: CodTransaction[]) => {
+    const results = await Promise.all(
+      cod.map(async (transaction) => {
+        try {
+          const proof = await fetchCodTransactionHandoverProof(transaction.id);
+
+          if (!proof) {
+            return [transaction.id, null] as const;
+          }
+
+          const imageUrl = await createCodHandoverProofSignedUrl(
+            proof.storage_path,
+          );
+
+          return [transaction.id, { proof, imageUrl }] as const;
+        } catch (error) {
+          console.error("COD proof loading error:", error);
+          return [transaction.id, null] as const;
+        }
+      }),
+    );
+
+    setTransactionProofs(Object.fromEntries(results));
+  };
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -470,6 +502,7 @@ export default function Chat() {
         if (!active) return;
 
         setTransactions(cod);
+        await refreshCodTransactionProofs(cod);
         setCodRequests(requests);
 
         const itemResults = await Promise.all(
@@ -753,6 +786,7 @@ export default function Chat() {
     ]);
 
     setTransactions(cod);
+    await refreshCodTransactionProofs(cod);
     setCodRequests(requests);
 
     const itemResults = await Promise.all(
@@ -783,6 +817,66 @@ export default function Chat() {
   };
 
   refreshCodTransactionsRef.current = refreshCodTransactions;
+
+  const onPickCodHandoverProof = async (transaction: CodTransaction) => {
+    if (
+      isReadOnly ||
+      codLoading ||
+      !me ||
+      me !== transaction.seller_id ||
+      transaction.status !== "pending" ||
+      transaction.seller_confirmed_at
+    ) {
+      return;
+    }
+
+    if (transactionProofs[transaction.id]) {
+      toast.error("Handover proof has already been uploaded.");
+      return;
+    }
+
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        toast.error("Please allow photo library access.");
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 1,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+
+      setCodLoading(true);
+
+      const path = await uploadCodHandoverProof(
+        result.assets[0].uri,
+        transaction.id,
+        me,
+      );
+
+      try {
+        await saveCodTransactionHandoverProof(transaction.id, me, path);
+      } catch (error) {
+        // Storage image may remain if database registration fails.
+        // Do not silently delete it through a client-side workaround.
+        throw error;
+      }
+
+      await refreshCodTransactionProofs(transactions);
+
+      toast.success("Handover proof uploaded.");
+    } catch (error) {
+      toast.error(getAuthErrorMessage(error));
+    } finally {
+      setCodLoading(false);
+    }
+  };
 
   const onCancelCodProposal = async (requestId: string) => {
     if (isReadOnly || codLoading) return;
@@ -1337,8 +1431,15 @@ export default function Chat() {
                           const confirmed = isSeller
                             ? !!transaction.seller_confirmed_at
                             : !!transaction.buyer_confirmed_at;
+                          const proofEntry = transactionProofs[transaction.id];
+                          const hasProof = !!proofEntry;
+
                           const canConfirm =
-                            transaction.status === "pending" && !confirmed;
+                            transaction.status === "pending" &&
+                            !confirmed &&
+                            (isSeller
+                              ? hasProof
+                              : !!transaction.seller_confirmed_at && hasProof);
                           const items = transactionItems[transaction.id] ?? [];
 
                           const transactionTotal = items.reduce(

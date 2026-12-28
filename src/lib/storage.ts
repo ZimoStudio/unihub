@@ -189,3 +189,54 @@ export async function uploadShopImage(
 
   return storage.getPublicUrl(path).data.publicUrl;
 }
+
+const COD_HANDOVER_BUCKET = "cod-handover-proofs";
+
+export async function uploadCodHandoverProof(
+  uri: string,
+  transactionId: string,
+  userId: string,
+): Promise<string> {
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: 1600 } }],
+    {
+      compress: 0.75,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    },
+  );
+
+  if (!result.base64) {
+    throw new Error("Failed to process handover image.");
+  }
+
+  const filename = `${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}.jpg`;
+
+  const path = `${transactionId}/${userId}/${filename}`;
+
+  const { error } = await supabase.storage
+    .from(COD_HANDOVER_BUCKET)
+    .upload(path, decode(result.base64), {
+      contentType: "image/jpeg",
+      upsert: false,
+    });
+
+  if (error) throw error;
+
+  return path;
+}
+
+export async function createCodHandoverProofSignedUrl(
+  path: string,
+): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(COD_HANDOVER_BUCKET)
+    .createSignedUrl(path, 60 * 60);
+
+  if (error) throw error;
+
+  return data.signedUrl;
+}

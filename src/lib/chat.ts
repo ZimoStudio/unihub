@@ -587,3 +587,45 @@ export async function confirmCodReceipt(transactionId: string): Promise<void> {
 
   if (error) throw error;
 }
+
+export type CodTransactionHandoverProof = {
+  id: string;
+  transaction_id: string;
+  uploaded_by: string;
+  storage_path: string;
+  created_at: string;
+};
+
+export async function fetchCodTransactionHandoverProof(
+  transactionId: string,
+): Promise<CodTransactionHandoverProof | null> {
+  const { data, error } = await supabase
+    .from("transaction_handover_proofs")
+    .select("*")
+    .eq("transaction_id", transactionId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  return data as CodTransactionHandoverProof | null;
+}
+
+export async function saveCodTransactionHandoverProof(
+  transactionId: string,
+  uploadedBy: string,
+  storagePath: string,
+): Promise<CodTransactionHandoverProof> {
+  const { data, error } = await supabase
+    .from("transaction_handover_proofs")
+    .insert({
+      transaction_id: transactionId,
+      uploaded_by: uploadedBy,
+      storage_path: storagePath,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw error;
+
+  return data as CodTransactionHandoverProof;
+}
