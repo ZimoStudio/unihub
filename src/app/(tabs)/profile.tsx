@@ -340,6 +340,13 @@ export default function Profile() {
             )}
           </View>
 
+          <View style={styles.aboutSection}>
+            <Text style={styles.aboutTitle}>About Me</Text>
+            <Text style={styles.aboutText}>
+              {profile?.about_me?.trim() || "No introduction yet."}
+            </Text>
+          </View>
+
           {!isReadOnly &&
             features.studentVerification &&
             !profile?.is_student_verified && (
@@ -567,6 +574,20 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
   },
   contact: { gap: theme.spacing.xs },
+  aboutSection: {
+    gap: theme.spacing.xs,
+  },
+  aboutTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: theme.font.md,
+    color: theme.colors.text,
+  },
+  aboutText: {
+    fontFamily: theme.fonts.body,
+    fontSize: theme.font.sm,
+    color: theme.colors.textMuted,
+    lineHeight: 22,
+  },
   contactRow: {
     flexDirection: "row",
     alignItems: "center",
