@@ -1,4 +1,5 @@
 import { AuthFooter } from "@/components/AuthFooter";
+import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/Button";
 import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
@@ -7,7 +8,6 @@ import { signIn } from "@/lib/auth";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { loginSchema, LoginValues } from "@/lib/validation";
-import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
@@ -36,9 +36,7 @@ export default function Login() {
       <View style={styles.container}>
         {/* Logo */}
         <View style={styles.logo}>
-          <View style={styles.logoIcon}>
-            <Ionicons name="bag-handle" size={23} color="#FFFFFF" />
-          </View>
+          <BrandMark size={44} />
           <Text style={styles.logoText}>UniHub</Text>
         </View>
 

@@ -1,5 +1,5 @@
+import { BrandMark } from "@/components/BrandMark";
 import { theme } from "@/constants/appTheme";
-import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
 type Props = {
@@ -11,9 +11,7 @@ export function AuthHeader({ title, subtitle }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.logo}>
-        <View style={styles.logoIcon}>
-          <Ionicons name="bag-handle" size={23} color="#FFFFFF" />
-        </View>
+        <BrandMark size={44} />
         <Text style={styles.logoText}>UniHub</Text>
       </View>
 
