@@ -48,7 +48,7 @@ function ListingCardComponent({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}, RM ${Number(item.price).toFixed(0)}`}
+      accessibilityLabel={`${item.title}, RM ${Number(item.price).toFixed(2)}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       {/* Product image */}
@@ -96,7 +96,7 @@ function ListingCardComponent({
         </Text>
 
         <View style={styles.priceRow}>
-          <PriceDisplay value={item.price} />
+          <PriceDisplay value={item.price} decimals={2} />
         </View>
 
         <View style={styles.ratingRow}>
