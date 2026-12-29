@@ -156,7 +156,7 @@ function CodeStep({
       <Text style={styles.heading}>Enter the code</Text>
 
       <Text style={styles.hint}>
-        We've sent a 6-digit verification code to {email}
+        We&apos;ve sent a 6-digit verification code to {email}
       </Text>
 
       <Controller

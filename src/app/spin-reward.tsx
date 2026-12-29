@@ -181,7 +181,7 @@ export default function SpinRewardScreen() {
   const router = useRouter();
   const { isReadOnly } = useAuth();
 
-  const rotation = useRef(new Animated.Value(0)).current;
+  const [rotation] = useState(() => new Animated.Value(0));
   const currentRotation = useRef(0);
 
   const [spinType, setSpinType] = useState<SpinType>("daily");

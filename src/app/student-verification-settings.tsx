@@ -232,7 +232,7 @@ export default function StudentVerificationSettings() {
           <Text style={styles.heading}>Enter the code</Text>
 
           <Text style={styles.hint}>
-            We've sent a 6-digit verification code to {pendingEmail}. Your
+            We&apos;ve sent a 6-digit verification code to {pendingEmail}. Your
             existing Student Verified status will remain active.
           </Text>
 
@@ -324,8 +324,8 @@ export default function StudentVerificationSettings() {
               <Text style={styles.sectionHeading}>Change student email</Text>
 
               <Text style={styles.hint}>
-                Enter your new UiTM student email. We'll send a verification
-                code to this address.
+                Enter your new UiTM student email. We&apos;ll send a
+                verification code to this address.
               </Text>
 
               <Controller

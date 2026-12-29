@@ -62,7 +62,7 @@ export default function Onboarding() {
   const { completeOnboarding } = useOnboarding();
 
   const listRef = useRef<FlatList<Slide>>(null);
-  const animation = useRef(new Animated.Value(1)).current;
+  const [animation] = useState(() => new Animated.Value(1));
 
   const [index, setIndex] = useState(0);
   const isLast = index === SLIDES.length - 1;

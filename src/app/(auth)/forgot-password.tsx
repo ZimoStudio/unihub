@@ -314,7 +314,11 @@ export default function ForgotPassword() {
   }, []);
 
   const goToLogin = () => {
-    router.canGoBack() ? router.back() : router.replace("/login");
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/login");
+    }
   };
 
   const handleBack = async () => {

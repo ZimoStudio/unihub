@@ -3,12 +3,8 @@ import { IconButton } from "@/components/IconButton";
 import { ListingCard } from "@/components/ListingCard";
 import { StudentBadge } from "@/components/StudentBadge";
 import { theme } from "@/constants/appTheme";
-import { useAuth } from "@/context/AuthContext";
-import { getOrCreateConversation } from "@/lib/chat";
-import { getAuthErrorMessage } from "@/lib/errors";
 import { fetchSellerReviews, type SellerReview } from "@/lib/reviews";
 import { supabase } from "@/lib/supabase";
-import { toast } from "@/lib/toast";
 import { Listing } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -94,8 +90,6 @@ function getSellerBadgeColors(name: string) {
 export default function SellerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { session } = useAuth();
-  const [openingChat, setOpeningChat] = useState(false);
 
   const [profile, setProfile] = useState<SellerProfile | null>(null);
   const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
@@ -259,39 +253,6 @@ export default function SellerProfileScreen() {
       item.stock_quantity - item.reserved_quantity <= 0
     );
   });
-
-  const isOwnShop = session?.user.id === profile?.id;
-
-  const handleChat = async () => {
-    if (!session?.user.id) {
-      toast.error("Please sign in to chat with this seller.");
-      return;
-    }
-
-    if (isOwnShop) return;
-
-    const firstListing = availableListings[0];
-
-    if (!firstListing) {
-      toast.error("This seller has no available products to start a chat.");
-      return;
-    }
-
-    try {
-      setOpeningChat(true);
-
-      const conversationId = await getOrCreateConversation(firstListing.id);
-
-      router.push({
-        pathname: "/chat/[id]",
-        params: { id: conversationId },
-      });
-    } catch (error) {
-      toast.error(getAuthErrorMessage(error));
-    } finally {
-      setOpeningChat(false);
-    }
-  };
 
   const sortedListings = useMemo(() => {
     const query = productSearch.trim().toLowerCase();

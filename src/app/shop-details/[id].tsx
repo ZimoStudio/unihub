@@ -212,7 +212,7 @@ export default function ShopDetails() {
           />
           <Text style={styles.emptyTitle}>Shop unavailable</Text>
           <Text style={styles.emptyText}>
-            This seller's shop information could not be loaded.
+            This seller&apos;s shop information could not be loaded.
           </Text>
         </View>
       </Screen>

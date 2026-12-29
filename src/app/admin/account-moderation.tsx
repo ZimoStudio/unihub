@@ -156,6 +156,11 @@ export default function AccountModerationScreen() {
     setExpiry(user.suspended_until ?? "");
   };
 
+  function isFutureDate(value: string) {
+    const timestamp = new Date(value).getTime();
+    return Number.isFinite(timestamp) && timestamp > Date.now();
+  }
+
   const handleModeration = async () => {
     if (!selectedUser) return;
 
@@ -171,12 +176,7 @@ export default function AccountModerationScreen() {
     }
 
     if (status === "read_only" && cleanExpiry) {
-      const parsedExpiry = new Date(cleanExpiry);
-
-      if (
-        Number.isNaN(parsedExpiry.getTime()) ||
-        parsedExpiry.getTime() <= Date.now()
-      ) {
+      if (!isFutureDate(cleanExpiry)) {
         Alert.alert(
           "Invalid expiry",
           "Enter a valid future date and time in ISO format, or leave it empty for indefinite read-only access.",

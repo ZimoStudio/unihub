@@ -252,8 +252,6 @@ export default function Browse() {
   useEffect(() => {
     if (categoryId || !debounced.trim()) {
       sellerRequestId.current += 1;
-      setSellerResults([]);
-      setSellerLoading(false);
       return;
     }
 
@@ -285,7 +283,10 @@ export default function Browse() {
 
   // Pulang mesej ralat, atau null jika berjaya (atau jika permintaan sudah lapuk)
   const loadFirst = useCallback(async (): Promise<string | null> => {
+    setLoading(true);
+
     const id = ++requestId.current;
+
     try {
       const res = await browseListings(filters, 0);
       if (id !== requestId.current) return null;
@@ -312,12 +313,16 @@ export default function Browse() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    loadFirst().finally(() => {
-      if (!cancelled) setLoading(false);
-    });
+
+    const timeout = setTimeout(() => {
+      void loadFirst().finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    }, 0);
+
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
   }, [loadFirst]);
 

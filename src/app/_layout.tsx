@@ -40,9 +40,6 @@ function RootGuard() {
 
   const appReady = !initializing && ready && fontsLoaded;
 
-  const inAuth = rootSegment === "(auth)";
-  const inOnboarding = rootSegment === "onboarding";
-
   useEffect(() => {
     if (!appReady) return;
 

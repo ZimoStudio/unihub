@@ -168,7 +168,7 @@ export default function Register() {
               style={styles.resend}
             >
               <Text style={styles.resendText}>
-                Didn't receive the code?{" "}
+                Didn&apos;t receive the code?{" "}
                 <Text style={styles.resendAccent}>
                   {isResending ? "Sending..." : "Resend code"}
                 </Text>

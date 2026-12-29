@@ -299,7 +299,7 @@ export default function Chat() {
     useState(false);
 
   const closeCodModal = () => {
-    codSheetTranslateY.value = 0;
+    codSheetTranslateY.set(0);
     setCodModalVisible(false);
   };
 
@@ -420,7 +420,7 @@ export default function Chat() {
   }, [me]);
 
   const openCodReceipt = async () => {
-    codSheetTranslateY.value = 0;
+    codSheetTranslateY.set(0);
     setCodModalVisible(true);
 
     if (!me || !hasUnreadCodNotifications) return;
@@ -821,7 +821,9 @@ export default function Chat() {
     setTransactionHandovers(Object.fromEntries(handoverResults));
   };
 
-  refreshCodTransactionsRef.current = refreshCodTransactions;
+  useEffect(() => {
+    refreshCodTransactionsRef.current = refreshCodTransactions;
+  }, [refreshCodTransactions]);
 
   const onPickCodHandoverProof = async (transaction: CodTransaction) => {
     if (
@@ -1366,8 +1368,8 @@ export default function Chat() {
                         </View>
                       ) : (
                         <Text style={styles.codDescription}>
-                          You don't have any pending COD proposal. Visit your
-                          Cart to select products and send a proposal.
+                          You don&apos;t have any pending COD proposal. Visit
+                          your Cart to select products and send a proposal.
                         </Text>
                       )}
                     </View>
