@@ -129,7 +129,13 @@ export function SortSheet({
 }: SheetProps & { value: SortKey; onApply: (v: SortKey) => void }) {
   const [draft, setDraft] = useState<SortKey>(value);
   useEffect(() => {
-    if (visible) setDraft(value);
+    if (!visible) return;
+
+    const frame = requestAnimationFrame(() => {
+      setDraft(value);
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [visible, value]);
 
   return (
@@ -185,10 +191,14 @@ export function PriceSheet({
   const [dMin, setDMin] = useState(min);
   const [dMax, setDMax] = useState(max);
   useEffect(() => {
-    if (visible) {
+    if (!visible) return;
+
+    const frame = requestAnimationFrame(() => {
       setDMin(min);
       setDMax(max);
-    }
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [visible, min, max]);
 
   const minN = parsePrice(dMin);
@@ -273,7 +283,13 @@ export function ConditionSheet({
 }: SheetProps & { value: Condition[]; onApply: (v: Condition[]) => void }) {
   const [draft, setDraft] = useState<Condition[]>(value);
   useEffect(() => {
-    if (visible) setDraft(value);
+    if (!visible) return;
+
+    const frame = requestAnimationFrame(() => {
+      setDraft(value);
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [visible, value]);
 
   const toggle = (c: Condition) =>
@@ -327,7 +343,13 @@ export function LocationSheet({
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => {
-    if (visible) setDraft(value);
+    if (!visible) return;
+
+    const frame = requestAnimationFrame(() => {
+      setDraft(value);
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [visible, value]);
 
   return (

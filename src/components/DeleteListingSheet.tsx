@@ -3,7 +3,7 @@ import { PriceDisplay } from "@/components/PriceDisplay";
 import { theme } from "@/constants/appTheme";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 type Preview = { title: string; price: number; image?: string | null };
@@ -23,9 +23,12 @@ export function DeleteListingSheet({
 }: Props) {
   // Simpan pratonton terakhir supaya kandungan tak hilang semasa sheet menutup
   const [last, setLast] = useState<Preview | null>(listing);
-  useEffect(() => {
-    if (listing) setLast(listing);
-  }, [listing]);
+
+  if (listing && listing !== last) {
+    setLast(listing);
+  }
+
+  const preview = listing ?? last;
 
   return (
     <ConfirmSheet
@@ -43,11 +46,11 @@ export function DeleteListingSheet({
       destructive
       onConfirm={onConfirm}
     >
-      {last && (
+      {preview && (
         <View style={styles.preview}>
-          {last.image ? (
+          {preview.image ? (
             <Image
-              source={{ uri: last.image }}
+              source={{ uri: preview.image }}
               style={styles.thumb}
               contentFit="cover"
             />
@@ -62,9 +65,9 @@ export function DeleteListingSheet({
           )}
           <View style={styles.previewText}>
             <Text style={styles.previewTitle} numberOfLines={2}>
-              {last.title}
+              {preview.title}
             </Text>
-            <PriceDisplay value={last.price} decimals={2} />
+            <PriceDisplay value={preview.price} decimals={2} />
           </View>
         </View>
       )}

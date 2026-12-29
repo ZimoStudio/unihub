@@ -1,26 +1,26 @@
 import { TextField } from "@/components/TextField";
 import { theme } from "@/constants/appTheme";
 import {
-    AddressInput,
-    deleteUserAddress,
-    fetchUserAddresses,
-    saveUserAddress,
-    setDefaultUserAddress,
-    UserAddress,
+  AddressInput,
+  deleteUserAddress,
+  fetchUserAddresses,
+  saveUserAddress,
+  setDefaultUserAddress,
+  UserAddress,
 } from "@/lib/addresses";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -54,7 +54,11 @@ export default function MyAddressScreen() {
   }, []);
 
   useEffect(() => {
-    loadAddresses();
+    const timer = setTimeout(() => {
+      void loadAddresses();
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, [loadAddresses]);
 
   const resetForm = () => {

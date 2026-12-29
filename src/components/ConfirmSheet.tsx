@@ -3,7 +3,7 @@ import { Button } from "@/components/Button";
 import { theme } from "@/constants/appTheme";
 import { getAuthErrorMessage } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
-import { ComponentProps, ReactNode, useEffect, useState } from "react";
+import { ComponentProps, ReactNode, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -86,9 +86,11 @@ export function ConfirmSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (visible) setError(null);
-  }, [visible]);
+  const handleClose = () => {
+    if (busy) return;
+    setError(null);
+    onClose();
+  };
 
   const run = async () => {
     setBusy(true);
@@ -105,7 +107,7 @@ export function ConfirmSheet({
   return (
     <BottomSheet
       visible={visible}
-      onClose={busy ? () => {} : onClose}
+      onClose={handleClose}
       title={title}
       footer={
         <>
@@ -120,7 +122,7 @@ export function ConfirmSheet({
             title="Cancel"
             variant="ghost"
             disabled={busy}
-            onPress={onClose}
+            onPress={handleClose}
           />
         </>
       }

@@ -37,7 +37,7 @@ import { ListingDetail } from "@/types/listing";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
   NativeScrollEvent,
@@ -122,7 +122,7 @@ export default function ListingDetailScreen() {
   const { cartIds, toggleCart } = useSaved();
 
   const [item, setItem] = useState<ListingDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!id);
   const [index, setIndex] = useState(0);
   const [contacting, setContacting] = useState(false);
   const [inquiries, setInquiries] = useState<ConversationSummary[]>([]);
@@ -134,8 +134,25 @@ export default function ListingDetailScreen() {
     average: 0,
     count: 0,
   });
-  const [sellerBadges, setSellerBadges] = useState<SellerBadge[]>([]);
-  const [sellerBorderUri, setSellerBorderUri] = useState<string | null>(null);
+  const [sellerBadgesState, setSellerBadgesState] = useState<{
+    sellerId: string;
+    badges: SellerBadge[];
+  } | null>(null);
+
+  const [sellerBorderState, setSellerBorderState] = useState<{
+    sellerId: string;
+    uri: string | null;
+  } | null>(null);
+
+  const sellerBadges =
+    sellerBadgesState?.sellerId === item?.seller_id
+      ? (sellerBadgesState?.badges ?? [])
+      : [];
+
+  const sellerBorderUri =
+    sellerBorderState?.sellerId === item?.seller_id
+      ? (sellerBorderState?.uri ?? null)
+      : null;
   const [productRating, setProductRating] = useState({
     average: 0,
     count: 0,
@@ -144,11 +161,6 @@ export default function ListingDetailScreen() {
 
   // Ambil maklumat listing.
   useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-
     fetchListing(id)
       .then(setItem)
       .catch((e) => {
@@ -156,11 +168,15 @@ export default function ListingDetailScreen() {
         router.back();
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, router]);
 
   // Ambil rating seller.
   useEffect(() => {
     if (!item?.seller_id) return;
+
+    const sellerId = item?.seller_id;
+
+    if (typeof sellerId !== "string" || !sellerId) return;
 
     let active = true;
 
@@ -186,10 +202,13 @@ export default function ListingDetailScreen() {
 
   // Ambil seller badges yang telah diluluskan admin.
   useEffect(() => {
-    if (!item?.seller_id) {
-      setSellerBadges([]);
+    const sellerId = item?.seller_id;
+
+    if (typeof sellerId !== "string" || sellerId.length === 0) {
       return;
     }
+
+    const currentSellerId: string = sellerId;
 
     let active = true;
 
@@ -199,15 +218,15 @@ export default function ListingDetailScreen() {
           .from("seller_badge_applications")
           .select(
             `
-            badge_id,
-            badge:seller_badges (
-              id,
-              name,
-              description
-            )
-          `,
+          badge_id,
+          badge:seller_badges (
+            id,
+            name,
+            description
           )
-          .eq("seller_id", item!.seller_id)
+        `,
+          )
+          .eq("seller_id", currentSellerId)
           .eq("status", "approved");
 
         if (error) throw error;
@@ -225,15 +244,18 @@ export default function ListingDetailScreen() {
               (badge: SellerBadge | null): badge is SellerBadge => !!badge,
             );
 
-          setSellerBadges(badges);
+          setSellerBadgesState({ sellerId: currentSellerId, badges });
         }
       } catch (error) {
         console.warn("Failed to load seller badges:", error);
-        if (active) setSellerBadges([]);
+
+        if (active) {
+          setSellerBadgesState({ sellerId: currentSellerId, badges: [] });
+        }
       }
     }
 
-    loadSellerBadges();
+    void loadSellerBadges();
 
     return () => {
       active = false;
@@ -244,10 +266,11 @@ export default function ListingDetailScreen() {
   useEffect(() => {
     const sellerId = item?.seller_id;
 
-    if (!sellerId) {
-      setSellerBorderUri(null);
+    if (typeof sellerId !== "string" || sellerId.length === 0) {
       return;
     }
+
+    const currentSellerId: string = sellerId;
 
     let active = true;
 
@@ -256,7 +279,7 @@ export default function ListingDetailScreen() {
         const { data: equippedBorder, error: equippedError } = await supabase
           .from("user_avatar_border_equipped")
           .select("border_id")
-          .eq("user_id", sellerId)
+          .eq("user_id", currentSellerId)
           .eq("category", "seller")
           .maybeSingle();
 
@@ -276,10 +299,15 @@ export default function ListingDetailScreen() {
           borderUri = border?.image_url ?? null;
         }
 
-        if (active) setSellerBorderUri(borderUri);
+        if (active) {
+          setSellerBorderState({ sellerId: currentSellerId, uri: borderUri });
+        }
       } catch (error) {
         console.warn("Failed to load seller border:", error);
-        if (active) setSellerBorderUri(null);
+
+        if (active) {
+          setSellerBorderState({ sellerId: currentSellerId, uri: null });
+        }
       }
     }
 
@@ -307,25 +335,31 @@ export default function ListingDetailScreen() {
       .catch(() => {});
   }, [item?.id, item?.seller_id, session?.user.id]);
 
-  const getGalleryImageUri = (imageIndex: number) => {
-    return (
-      item?.thumbnail_images?.[imageIndex] || item?.images?.[imageIndex] || ""
-    );
-  };
+  const getGalleryImageUri = useCallback(
+    (imageIndex: number) => {
+      return (
+        item?.thumbnail_images?.[imageIndex] || item?.images?.[imageIndex] || ""
+      );
+    },
+    [item],
+  );
 
-  const prefetchGalleryImages = async (currentIndex: number) => {
-    if (!item) return;
+  const prefetchGalleryImages = useCallback(
+    async (currentIndex: number) => {
+      if (!item) return;
 
-    const nearbyIndexes = [currentIndex - 1, currentIndex + 1].filter(
-      (i) => i >= 0 && i < item.images.length,
-    );
+      const nearbyIndexes = [currentIndex - 1, currentIndex + 1].filter(
+        (i) => i >= 0 && i < item.images.length,
+      );
 
-    const urls = nearbyIndexes.map(getGalleryImageUri).filter(Boolean);
+      const urls = nearbyIndexes.map(getGalleryImageUri).filter(Boolean);
 
-    if (urls.length > 0) {
-      await Promise.all(urls.map((url) => Image.prefetch(url)));
-    }
-  };
+      if (urls.length > 0) {
+        await Promise.all(urls.map((url) => Image.prefetch(url)));
+      }
+    },
+    [item, getGalleryImageUri],
+  );
 
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(e.nativeEvent.contentOffset.x / width);
@@ -337,8 +371,8 @@ export default function ListingDetailScreen() {
   useEffect(() => {
     if (!item || item.images.length <= 1) return;
 
-    prefetchGalleryImages(0);
-  }, [item?.id]);
+    void prefetchGalleryImages(0);
+  }, [item, prefetchGalleryImages]);
 
   useEffect(() => {
     if (!id) return;

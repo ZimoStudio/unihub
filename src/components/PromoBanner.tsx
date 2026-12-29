@@ -45,9 +45,16 @@ export function PromoBanner({ slides }: { slides: BannerSlide[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    indexRef.current = 0;
-    setActiveIndex(0);
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    const frame = requestAnimationFrame(() => {
+      indexRef.current = 0;
+      setActiveIndex(0);
+      listRef.current?.scrollToOffset({
+        offset: 0,
+        animated: false,
+      });
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [slides.length]);
 
   useEffect(() => {

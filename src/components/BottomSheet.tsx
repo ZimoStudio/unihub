@@ -2,17 +2,17 @@ import { IconButton } from "@/components/IconButton";
 import { theme } from "@/constants/appTheme";
 import { ReactNode, useEffect, useState } from "react";
 import {
-    Animated,
-    Easing,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-    useWindowDimensions,
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -38,13 +38,14 @@ export function BottomSheet({
 
   useEffect(() => {
     if (visible) {
-      setMounted(true);
       Animated.timing(progress, {
         toValue: 1,
         duration: 260,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      }).start();
+      }).start(({ finished }) => {
+        if (finished) setMounted(true);
+      });
     } else {
       Animated.timing(progress, {
         toValue: 0,
@@ -57,7 +58,7 @@ export function BottomSheet({
     }
   }, [visible, progress]);
 
-  if (!mounted) return null;
+  if (!visible && !mounted) return null;
 
   const translateY = progress.interpolate({
     inputRange: [0, 1],
@@ -66,7 +67,7 @@ export function BottomSheet({
 
   return (
     <Modal
-      visible
+      visible={visible || mounted}
       transparent
       animationType="none"
       statusBarTranslucent
