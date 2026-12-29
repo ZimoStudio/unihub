@@ -301,6 +301,33 @@ export default function Profile() {
           )}
         </View>
 
+        {/* Spin Reward */}
+        <Pressable
+          style={styles.rewardShopRow}
+          onPress={() => router.push("/spin-reward")}
+        >
+          <View style={styles.rewardShopIcon}>
+            <Ionicons
+              name="sync-circle-outline"
+              size={25}
+              color={theme.colors.primary}
+            />
+          </View>
+
+          <View style={styles.rewardShopInfo}>
+            <Text style={styles.sectionTitle}>Spin Reward</Text>
+            <Text style={styles.muted}>
+              Spin daily or earn extra spins from completed COD transactions
+            </Text>
+          </View>
+
+          <Ionicons
+            name="chevron-forward"
+            size={19}
+            color={theme.colors.textMuted}
+          />
+        </Pressable>
+
         {/* Buyer Reward Shop */}
         <Pressable
           style={styles.rewardShopRow}
